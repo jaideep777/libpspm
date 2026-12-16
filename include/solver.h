@@ -79,6 +79,8 @@ class Solver{
 		double cohort_insertion_tol = 1e-12;
 		bool sync_cohort_insertion = false;
 		bool cm_use_log_densities = true;
+		std::vector<double> ebt_state_transition_dts = {1e20};
+		double ebt_state_transition_delay = 1e20;
 	} control;
 	
 
@@ -86,6 +88,8 @@ class Solver{
 	std::vector<double> pi0;
 	double N0;
 	double t_next_cohort_insertion = 0;
+	double t_next_discrete_transition = 0;
+	int i_next_discrete_transition = 0;
 
 	void realizeEbtBoundaryCohort(Species_Base * spp);
 	// void realizeEbtnBoundaryCohort(Species_Base * spp);

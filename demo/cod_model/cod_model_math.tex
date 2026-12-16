@@ -1,0 +1,1168 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs,array,enumitem}
+\usepackage[hidelinks]{hyperref}
+\usepackage{xcolor}
+
+\newtheorem{proposition}{Proposition}
+\newtheorem{lemma}[proposition]{Lemma}
+\theoremstyle{definition}
+\newtheorem{assumption}{Assumption}
+\newtheorem{definition}{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}{Remark}
+
+\newcommand{\SSB}{\mathrm{SSB}}
+\newcommand{\Rec}{\mathcal{R}}
+\newcommand{\dd}{\,\mathrm{d}}
+\newcommand{\ind}{\mathbb{1}}
+\newcommand{\Win}[1]{\mathcal{W}_{\!#1}}
+
+\setlength{\parskip}{0.5em}
+\setlength{\parindent}{0pt}
+
+\title{An age-structured cod fishery model:\\
+discrete-time formulations (v7, v8) and an exactly equivalent continuous-time formulation}
+\author{}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\tableofcontents
+\bigskip
+
+%=====================================================================
+\section{Purpose and scope}
+%=====================================================================
+
+This document gives a complete mathematical description of a population model
+for cod, in three forms.
+
+\begin{enumerate}[label=(\arabic*)]
+\item \textbf{Version 7 (v7)}, the original discrete-time model
+(\texttt{simulator.7.R}). Time advances in steps of one year. The fraction of
+fish that are sexually mature is read off a fixed table (the \emph{maturity
+ogive}) that depends only on age.
+\item \textbf{Version 8 (v8)}, a discrete-time model
+(\texttt{simulator.8\_matprocess\_fixed.R}) in which maturity is no longer read off a table but
+is tracked as part of the state of the population, and changes through an
+explicit \emph{maturation event}. We will show that v8 reproduces v7 exactly
+when it is started from the same state, and explain what v8 can do that v7
+cannot.
+\item \textbf{A continuous-time model} in which time flows continuously and
+each year is divided into separate, non-overlapping time windows during which
+only one biological process (maturation, spawning, mortality or ageing) is
+active. We derive it step by step and prove that, at the start of every year,
+it gives exactly the same numbers as the discrete model.
+\end{enumerate}
+
+\paragraph{Why go from v7 to v8?}
+v7 cannot do two things that we need.
+\begin{enumerate}[label=(\roman*)]
+\item \emph{Impose an initial condition with zero maturity.} In v7, maturity is
+not a property of the fish that the model remembers; it is a fixed function of
+age. A fish of age 8 is always treated as $84.5\%$ likely to be mature, no
+matter what happened before. It is therefore impossible to start v7 from, say,
+a population in which nobody has matured yet.
+\item \emph{Specify when maturation happens relative to the other events of the
+year} (growth, mortality, spawning). In v7 there is no maturation event at
+all, so there is nothing whose timing could be specified.
+\end{enumerate}
+v8 adds maturity to the state and introduces maturation as an explicit
+event. The continuous-time model then makes the order of events in the year
+explicit by assigning each event its own time window.
+
+\paragraph{What is left out.}
+The R code also contains an effort model (in which fishing mortality responds
+to stock size and employment), random variation in recruitment, an economic
+calculation, and a ``hypothetical unselective fishing mortality''. In the
+versions being compared, the effort model is switched off (the line
+\texttt{F.real = F.max}) and the random recruitment term is commented out. The
+economic quantities and the hypothetical fishing mortality are computed from
+the catch and the numbers at age after the fact; they do not feed back into the
+population. We therefore leave all of these out. Section~\ref{sec:extensions}
+comments briefly on how they could be added back.
+
+%=====================================================================
+\section{Notation and age-dependent quantities}
+\label{sec:notation}
+%=====================================================================
+
+\subsection{Ages and years}
+
+\begin{itemize}
+\item Fish ages are whole numbers $a = 1, 2, \dots, A$, where $A = 30$ is the
+maximum age. A fish ``of age $a$'' has been in the model for $a$ birthdays,
+counting its entry into the model at age~1.
+\item Years are numbered $t = 0, 1, 2, \dots$ In the R code the row index
+\texttt{year} equals $t+1$, because R counts from 1.
+\item $N_t(a)$ is the number of fish of age $a$ at the \emph{start} of year
+$t$.
+\end{itemize}
+
+\subsection{Quantities that depend on age only}
+
+The following quantities are fixed functions of age; they do not change over
+time and do not depend on the state of the population.
+
+\paragraph{Length.} The von Bertalanffy growth curve gives the length (in cm) of
+a fish of age $a$:
+\begin{equation}
+L(a) = L_\infty\bigl(1 - e^{-k(a - a_0)}\bigr),
+\label{eq:length}
+\end{equation}
+with $L_\infty = 196$ (the length that fish approach as they get very old),
+$k = 0.0555$ (how fast they approach it) and $a_0 = -0.937$ (a shift
+parameter: the formal age at which length would be zero).
+
+\paragraph{Weight.} Weight (in kg) follows from length by a power law,
+\begin{equation}
+W(a) = \theta\, L(a)^{g}, \qquad \theta = 8.10\times 10^{-6},\ g = 3.01 .
+\label{eq:weight}
+\end{equation}
+
+\paragraph{Natural mortality.} $M(a)$ is the natural mortality rate at age
+$a$, per year. Its precise meaning is given in Section~\ref{sec:baranov}: a
+fish exposed only to natural mortality for one year survives with
+probability $e^{-M(a)}$. Values are given for ages 1--7 and the age-7 value
+($0.2$) is used for all older ages.
+
+\paragraph{Fishing selectivity and fishing mortality.} Fishing gear catches
+large fish more readily than small ones. The \emph{selectivity} $S(a)\in(0,1)$
+describes this as a logistic (S-shaped) function of length,
+\begin{equation}
+S(a) = \frac{1}{1 + \exp\!\bigl(-s_F\,(L(a) - L_{F50})\bigr)},
+\label{eq:selectivity}
+\end{equation}
+where $L_{F50} = 61.48$\,cm is the length at which selectivity is one half and
+$s_F = 0.1222$ controls how steeply selectivity rises with length. The fishing
+mortality rate at age $a$ is
+\begin{equation}
+F(a) = F_{\max}\, S(a), \qquad F_{\max} = -\ln(1 - h),
+\label{eq:F}
+\end{equation}
+where $h\in[0,1)$ is the harvest proportion, a policy parameter. The choice
+$F_{\max} = -\ln(1-h)$ means that a fully selected fish ($S=1$) subject only to
+fishing for one year would be caught with probability $h$, since
+$1 - e^{-F_{\max}} = h$.
+
+\paragraph{Total mortality.}
+\begin{equation}
+Z(a) = M(a) + F(a).
+\label{eq:Z}
+\end{equation}
+
+\paragraph{Maturity ogive.} $\omega(a)\in[0,1]$ is the fraction of fish of age
+$a$ that are sexually mature at the time of spawning. (In the code this is
+\texttt{mat}; the values are given for ages 1--13, and $\omega(a) = 1$ for
+$a\ge 13$.) We also define $\omega(0) = 0$, which is natural since newborn fish
+are immature, and is needed later for bookkeeping.
+
+\begin{assumption}[The ogive does not decrease with age]
+\label{ass:monotone}
+$\omega(a+1) \ge \omega(a)$ for all $a$. This holds for the data used here.
+It is needed in Section~\ref{sec:v8} because maturity is irreversible: a mature
+fish does not become immature again, so within a cohort the fraction mature can
+only go up.
+\end{assumption}
+
+\subsection{The recruitment function}
+
+The number of new fish entering the population depends on the spawning stock
+biomass, $\SSB$: the total weight of mature fish. We use the Beverton--Holt
+form
+\begin{equation}
+\Rec(\SSB) = \frac{r_0\, \SSB}{1 + \SSB / B_{1/2}},
+\label{eq:BH}
+\end{equation}
+with $r_0 = 21.77$ (age-1 recruits per kg of spawning stock when the stock is
+small) and $B_{1/2} = 3.654\times 10^{8}$\,kg. To see what these parameters mean:
+\begin{itemize}
+\item When $\SSB \ll B_{1/2}$, the denominator is close to 1 and
+$\Rec \approx r_0\,\SSB$: recruitment is proportional to spawning stock.
+\item When $\SSB \gg B_{1/2}$, $\Rec \to r_0 B_{1/2}$: recruitment saturates at
+a maximum, because of competition among young fish (``density dependence'').
+\item At $\SSB = B_{1/2}$, recruitment is exactly half of this maximum.
+\end{itemize}
+Note that $r_0$ is measured in \emph{age-1 recruits}. Whatever mortality fish
+suffer between being spawned and reaching age~1 is already absorbed into $r_0$;
+the model does not represent those first months explicitly. This fact matters
+in Section~\ref{sec:cont}.
+
+%=====================================================================
+\section{The original discrete model (v7)}
+\label{sec:v7}
+%=====================================================================
+
+\subsection{Update equations}
+
+Given the numbers at age at the start of year $t$, $N_t(1),\dots,N_t(A)$, the
+model computes the following.
+
+\paragraph{Spawning stock biomass.}
+\begin{equation}
+\SSB_t = \sum_{a=1}^{A} N_t(a)\, W(a)\, \omega(a).
+\label{eq:v7-ssb}
+\end{equation}
+Each age contributes (number of fish) $\times$ (weight of one fish)
+$\times$ (fraction that are mature).
+
+\paragraph{Catch (yield).}
+\begin{equation}
+Y_t = \sum_{a=1}^{A} \frac{F(a)}{Z(a)}\bigl(1 - e^{-Z(a)}\bigr)\, N_t(a)\, W(a).
+\label{eq:v7-yield}
+\end{equation}
+This is the \emph{Baranov catch equation}; it is derived in
+Section~\ref{sec:baranov}.
+
+\paragraph{Recruitment.} The fish produced by this year's spawning enter the
+population at age 1 at the start of next year:
+\begin{equation}
+N_{t+1}(1) = \Rec(\SSB_t).
+\label{eq:v7-rec}
+\end{equation}
+
+\paragraph{Survival and ageing.} Every surviving fish becomes one year older:
+\begin{equation}
+N_{t+1}(a+1) = e^{-Z(a)}\, N_t(a), \qquad a = 1,\dots,A-1.
+\label{eq:v7-surv}
+\end{equation}
+Fish of age $A$ are not carried over: there is no age $A+1$, and no ``plus
+group'' in which old fish accumulate. Equivalently, every fish dies before it
+would reach age $A+1 = 31$.
+
+\paragraph{Initial condition.}
+In \texttt{simulator.7.R}, the population starts with
+\begin{equation}
+N_0(1) = N_{\mathrm{ini}} = 5\times 10^{8}, \qquad N_0(a) = 0 \text{ for } a\ge 2.
+\label{eq:v7-ic}
+\end{equation}
+(\texttt{simulator.8\_matprocess.R} instead uses $N_0(a) = N_{\mathrm{ini}}/a$
+at all ages. Either can be used with any of the models below; what matters
+for a comparison is that all models are given the same one.)
+
+\subsection{Where the survival and catch formulas come from}
+\label{sec:baranov}
+
+Equations \eqref{eq:v7-yield} and \eqref{eq:v7-surv} are not arbitrary. They
+follow from one assumption about what happens \emph{within} a year.
+
+\begin{assumption}[Constant risk of death within the year]
+\label{ass:hazard}
+During the year, each fish of age $a$ faces a constant \emph{rate} of natural
+death $M(a)$ and a constant rate of being caught $F(a)$. ``Rate'' here means:
+over a very short time interval of length $\Delta s$ (in years), a fish that is
+alive at the start of the interval dies naturally with probability
+$M(a)\,\Delta s$ and is caught with probability $F(a)\,\Delta s$ (up to terms
+that become negligible as $\Delta s \to 0$).
+\end{assumption}
+
+Let $s\in[0,1]$ be time measured within the year, and let $n(s)$ be the number
+of age-$a$ fish still alive at time $s$, with $n(0) = N_t(a)$. Over a short
+interval $\Delta s$, the expected number that die is
+$\bigl(M(a) + F(a)\bigr)\, n(s)\,\Delta s = Z(a)\, n(s)\,\Delta s$, so
+\[
+n(s + \Delta s) - n(s) = -Z(a)\, n(s)\, \Delta s .
+\]
+Dividing by $\Delta s$ and letting $\Delta s\to 0$ gives the differential equation
+\begin{equation}
+\frac{\dd n}{\dd s} = -Z(a)\, n(s).
+\label{eq:decay-ode}
+\end{equation}
+Its solution is found by separating variables: $\dd n / n = -Z(a)\dd s$, so
+$\ln n(s) - \ln n(0) = -Z(a)\, s$, and therefore
+\begin{equation}
+n(s) = N_t(a)\, e^{-Z(a)\, s}.
+\label{eq:decay-sol}
+\end{equation}
+At the end of the year ($s = 1$) the survivors number $N_t(a) e^{-Z(a)}$, which
+is \eqref{eq:v7-surv}.
+
+For the catch, note that of the deaths in $[s, s+\Delta s]$, the number caught
+is $F(a)\, n(s)\,\Delta s$. Each caught fish weighs $W(a)$, so the catch
+weight accumulates at rate $F(a)W(a)n(s)$. Over the year the age-$a$ catch weight is
+\begin{align}
+\int_0^1 F(a)\, W(a)\, n(s) \dd s
+&= F(a)\, W(a)\, N_t(a) \int_0^1 e^{-Z(a) s} \dd s \nonumber\\
+&= F(a)\, W(a)\, N_t(a) \left[ \frac{-e^{-Z(a) s}}{Z(a)} \right]_{0}^{1}
+ = \frac{F(a)}{Z(a)}\bigl(1 - e^{-Z(a)}\bigr)\, N_t(a)\, W(a).
+\label{eq:baranov-derivation}
+\end{align}
+Summing over ages gives \eqref{eq:v7-yield}. The formula has a simple
+reading: $1 - e^{-Z}$ is the fraction of fish that die during the year, and
+$F/Z$ is the share of those deaths caused by fishing.
+
+Weight is treated as constant within the year, at the value for the age the
+fish had at the start of the year. That is an assumption of the model, not
+a consequence of the calculation.
+
+\subsection{The implicit sequence of events in v7}
+\label{sec:v7-order}
+
+Although v7 is written as a single update, its equations imply an order of
+events within the year.
+\begin{enumerate}
+\item \textbf{Spawning happens at the very start of the year}, before any
+mortality. This is because $\SSB_t$ in \eqref{eq:v7-ssb} uses $N_t(a)$, the
+numbers before any deaths that year. Had spawning happened after some
+mortality, it would use fewer fish.
+\item \textbf{Mortality (natural and fishing) acts over the year.}
+\item \textbf{Ageing happens at the end of the year}: survivors move up one
+age class, and recruits appear at age 1.
+\end{enumerate}
+The recruits from spawning in year $t$ do not suffer any of year $t$'s
+mortality in the model; they are simply placed at age 1 at the start of year
+$t+1$. As noted above, their early-life mortality is absorbed into $r_0$.
+
+\subsection{Assumptions of v7, collected}
+
+\begin{enumerate}[label=(v7.\arabic*)]
+\item Deterministic: no random variation (recruitment noise is switched off).
+\item Fishing mortality at age is constant over the years (effort dynamics are
+switched off).
+\item Weight, natural mortality, fishing mortality and maturity depend only on
+age, and are constant within a year.
+\item \label{v7:ogive}Maturity is not remembered: the mature fraction of fish of
+age $a$ is always $\omega(a)$, whatever the population's history.
+\item Spawning precedes all mortality in the year.
+\item There is no plus group; fish die after age $A$.
+\item Recruits enter at age 1; mortality before age 1 is absorbed into $r_0$.
+\end{enumerate}
+
+Assumption \ref{v7:ogive} is what v8 removes.
+
+%=====================================================================
+\section{The discrete model with a maturation process (v8)}
+\label{sec:v8}
+%=====================================================================
+
+\subsection{Maturity as part of the state}
+
+In v8 the state of the population at the start of year $t$ consists of two
+numbers for each age:
+\begin{itemize}
+\item $N_t(a)$, the number of fish of age $a$, as before, and
+\item $m_t(a)\in[0,1]$, the fraction of those fish that are mature.
+\end{itemize}
+Equivalently, one can track the numbers of immature and mature fish
+separately:
+\begin{equation}
+N^{I}_t(a) = \bigl(1 - m_t(a)\bigr)\, N_t(a), \qquad
+N^{M}_t(a) = m_t(a)\, N_t(a).
+\label{eq:split}
+\end{equation}
+Both descriptions carry the same information. The second is closer to the
+continuous-time model, the first to the R code (the matrix \texttt{MAT}
+stores $m_t(a)$).
+
+\subsection{From the ogive to a maturation probability}
+\label{sec:matprob}
+
+v8 needs a rule for how immature fish become mature. We want this rule to
+reproduce the ogive $\omega$ whenever v7 and v8 ought to agree. We make two
+assumptions.
+
+\begin{assumption}[Maturation is irreversible]
+\label{ass:irrev}
+A mature fish stays mature.
+\end{assumption}
+
+\begin{assumption}[Mortality does not depend on maturity]
+\label{ass:samemort}
+Immature and mature fish of the same age have the same natural and fishing
+mortality rates. (In the code, natural mortality depends only on age, and
+fishing selectivity depends only on length, which depends only on age.)
+\end{assumption}
+
+Now follow a single cohort, a group of fish born in the same year, as it goes
+from age $a$ to age $a+1$. Suppose that at age $a$ a fraction $\omega(a)$ is
+mature, and we want a fraction $\omega(a+1)$ of the survivors to be mature at
+age $a+1$.
+
+Let $N$ be the cohort size at age $a$. It contains $(1 - \omega(a))N$ immature
+fish. By Assumption~\ref{ass:samemort}, every fish survives the year with the
+same probability $\sigma = e^{-Z(a)}$, regardless of maturity. So $\sigma N$
+fish reach age $a+1$, and of these $(1-\omega(a+1))\,\sigma N$ must be
+immature. By Assumption~\ref{ass:irrev}, every one of these immature
+survivors was already immature at age $a$. So among the
+$(1-\omega(a))\,\sigma N$ survivors that were immature at age $a$, a fraction
+\[
+\frac{(1-\omega(a+1))\,\sigma N}{(1-\omega(a))\,\sigma N}
+= \frac{1-\omega(a+1)}{1-\omega(a)}
+\]
+remain immature. The survival factor $\sigma$ and the cohort size $N$ cancel;
+this cancellation is exactly where Assumption~\ref{ass:samemort} is used. The
+probability that a fish that is immature at age $a$ matures before age $a+1$ is
+therefore one minus this:
+\begin{equation}
+\boxed{\;p(a) = 1 - \frac{1-\omega(a+1)}{1-\omega(a)}
+= \frac{\omega(a+1) - \omega(a)}{1 - \omega(a)}\;}
+\qquad (\omega(a) < 1).
+\label{eq:p}
+\end{equation}
+This is the R vector \texttt{matrate}. Some remarks:
+\begin{itemize}
+\item $p(a)\ge 0$ requires $\omega(a+1)\ge\omega(a)$, which is
+Assumption~\ref{ass:monotone}; and $p(a)\le 1$ because $\omega(a+1)\le 1$.
+\item If $\omega(a) = 1$, there are no immature fish of age $a$ to mature, and
+\eqref{eq:p} is $0/0$. Any value of $p(a)$ gives the same result; the code
+sets $p(a) = 1$, and so do we.
+\item $p(a) = 1$ can also happen with immature fish present: whenever
+$\omega(a+1) = 1$ but $\omega(a) < 1$. With the data used here this happens at
+$a = 12$ ($\omega(12) = 0.9964$, $\omega(13) = 1$): every remaining immature
+12-year-old matures before age 13. This case needs care in continuous time
+(Section~\ref{sec:cont-mat}).
+\item With $\omega(0) = 0$, \eqref{eq:p} also gives $p(0) = \omega(1)$, the
+probability of maturing during the step from age 0 to age 1. Here
+$\omega(1) = 0$, so $p(0) = 0$.
+\end{itemize}
+
+\subsection{Update equations of v8}
+\label{sec:v8-eqs}
+
+In \texttt{simulator.8\_matprocess\_fixed.R} maturation is applied at the end of
+the year, together with ageing: a fish that is immature at age $a$ matures with
+probability $p(a)$ on its way to age $a+1$. The update for year $t$ is as
+follows.
+
+\paragraph{Spawning stock biomass} now uses the stored maturity instead of the
+ogive:
+\begin{equation}
+\SSB_t = \sum_{a=1}^{A} N_t(a)\, W(a)\, m_t(a) = \sum_{a=1}^{A} N^{M}_t(a)\, W(a).
+\label{eq:v8-ssb}
+\end{equation}
+
+\paragraph{Catch} is unchanged, equation \eqref{eq:v7-yield}, since mortality
+does not depend on maturity.
+
+\paragraph{Recruitment} is unchanged, $N_{t+1}(1) = \Rec(\SSB_t)$. The recruits
+are given the ogive value at age 1, $m_{t+1}(1) = \omega(1)$ $(= 0)$.
+
+\paragraph{Survival, ageing and maturation.} For $a = 1,\dots,A-1$:
+\begin{align}
+N_{t+1}(a+1) &= e^{-Z(a)}\, N_t(a), \label{eq:v8-surv}\\
+m_{t+1}(a+1) &= m_t(a) + \bigl(1 - m_t(a)\bigr)\, p(a). \label{eq:v8-mat}
+\end{align}
+Equation~\eqref{eq:v8-mat} says: the fish that were already mature stay
+mature (first term), and of the fraction $1 - m_t(a)$ that were immature, a
+fraction $p(a)$ mature (second term).
+
+In terms of immature and mature numbers, the same update reads
+\begin{align}
+N^{I}_{t+1}(a+1) &= e^{-Z(a)}\,\bigl(1 - p(a)\bigr)\, N^{I}_t(a), \label{eq:v8-I}\\
+N^{M}_{t+1}(a+1) &= e^{-Z(a)}\,\bigl( N^{M}_t(a) + p(a)\, N^{I}_t(a)\bigr). \label{eq:v8-M}
+\end{align}
+To check that these agree with \eqref{eq:v8-surv}--\eqref{eq:v8-mat}: adding
+\eqref{eq:v8-I} and \eqref{eq:v8-M} gives
+$e^{-Z(a)}(N^I_t(a) + N^M_t(a)) = e^{-Z(a)} N_t(a)$, which is
+\eqref{eq:v8-surv}. Dividing \eqref{eq:v8-M} by this total gives
+$m_{t+1}(a+1) = m_t(a) + p(a)(1 - m_t(a))$, which is \eqref{eq:v8-mat}.
+
+\paragraph{Initial condition.} The numbers $N_0(a)$ are as in v7. The
+maturities $m_0(a)$ can now be chosen freely. To reproduce v7 we take
+$m_0(a) = \omega(a)$; to start from an entirely immature population we take
+$m_0(a) = 0$.
+
+\subsection{v8 reproduces v7 when started from the ogive}
+
+\begin{proposition}
+\label{prop:v8-v7}
+Suppose $m_0(a) = \omega(a)$ for all $a$, and v7 and v8 start from the same
+numbers $N_0(a)$. Then $m_t(a) = \omega(a)$ for all $t\ge 0$ and all $a$, and
+the two models produce identical $N_t(a)$, $\SSB_t$ and $Y_t$ for all $t$.
+\end{proposition}
+
+\begin{proof}
+We show by induction on $t$ that $m_t(a) = \omega(a)$ for every $a$.
+
+For $t = 0$ this holds by assumption.
+
+Suppose it holds for some $t$. For age 1, $m_{t+1}(1) = \omega(1)$ by the
+recruitment rule. For $a+1$ with $a\ge 1$, insert $m_t(a) = \omega(a)$ into
+\eqref{eq:v8-mat}. If $\omega(a) < 1$,
+\[
+m_{t+1}(a+1) = \omega(a) + \bigl(1 - \omega(a)\bigr)\,
+\frac{\omega(a+1) - \omega(a)}{1 - \omega(a)}
+= \omega(a) + \omega(a+1) - \omega(a) = \omega(a+1).
+\]
+If $\omega(a) = 1$, then $m_{t+1}(a+1) = 1 + 0\cdot p(a) = 1$. Also
+$\omega(a+1) = 1$ in this case, because $\omega(a+1)\ge\omega(a) = 1$
+(Assumption~\ref{ass:monotone}) and $\omega(a+1)\le 1$. So again
+$m_{t+1}(a+1) = \omega(a+1)$. This completes the induction.
+
+Since $m_t = \omega$ at every step, \eqref{eq:v8-ssb} equals
+\eqref{eq:v7-ssb}. The survival equations \eqref{eq:v7-surv} and
+\eqref{eq:v8-surv} are identical, and so are the catch equations. Hence the two
+models produce the same sequence of numbers at age.
+\end{proof}
+
+\subsection{What v8 adds: other initial maturities}
+\label{sec:v8-ic}
+
+Suppose instead that the population starts with no mature fish,
+$m_0(a) = 0$. Follow a cohort that has age $a_0$ at $t = 0$. After $t$ years
+(as long as $a_0 + t \le A$) its immature fraction has been multiplied by
+$1 - p(a)$ once for each age passed through:
+\begin{equation}
+1 - m_t(a_0 + t) = \prod_{j = a_0}^{a_0 + t - 1}\bigl(1 - p(j)\bigr)
+= \prod_{j=a_0}^{a_0+t-1}\frac{1 - \omega(j+1)}{1 - \omega(j)}
+= \frac{1 - \omega(a_0 + t)}{1 - \omega(a_0)} .
+\label{eq:telescope}
+\end{equation}
+The product \emph{telescopes}: the numerator of each factor cancels the
+denominator of the next, leaving only the first denominator and the last
+numerator. (This assumes $\omega(j) < 1$ along the way; once $\omega$ reaches 1
+the whole cohort is mature.) So the cohort's mature fraction is
+\[
+m_t(a_0 + t) = \frac{\omega(a_0 + t) - \omega(a_0)}{1 - \omega(a_0)},
+\]
+which is smaller than the ogive value $\omega(a_0 + t)$ whenever
+$\omega(a_0) > 0$: these fish ``missed'' the maturation that would have
+happened before the simulation started.
+
+Cohorts born \emph{after} $t = 0$ start with $m = \omega(1)$ and follow the
+ogive exactly (by the induction in Proposition~\ref{prop:v8-v7}). Since no fish
+survives past age $A$, after at most $A - 1$ years every cohort alive was born
+during the simulation, and from then on $m_t(a) = \omega(a)$ at every age. The
+population sizes still carry the memory of the different start, but the
+maturity profile no longer does.
+
+\subsection{What v8 adds: choosing the order of events}
+\label{sec:order}
+
+In v8, maturation is a separate event, so we can ask where in the year it
+should happen. To make this precise, describe one year as a sequence of four
+\emph{events}, each of which transforms the state
+$\bigl(N^I(\cdot), N^M(\cdot)\bigr)$:
+
+\begin{description}[style=nextline]
+\item[$\mathsf{Mat}$ (maturation).] For each age $x$ present:
+$N^I(x) \leftarrow (1 - q(x))N^I(x)$ and $N^M(x) \leftarrow N^M(x) + q(x)N^I(x)$,
+where $q(x)$ is the maturation probability applied to fish of current age $x$
+(specified below).
+\item[$\mathsf{Spawn}$ (spawning).] Compute $\SSB = \sum_x W(x)N^M(x)$ and
+produce $\Rec(\SSB)$ newborn fish, all immature, at age 0. Existing fish are
+unchanged.
+\item[$\mathsf{Mort}$ (mortality).] For each age $x$, multiply $N^I(x)$ and
+$N^M(x)$ by $e^{-Z(x)}$, and add the Baranov catch \eqref{eq:baranov-derivation}
+to the year's yield.
+\item[$\mathsf{Age}$ (ageing).] Every fish moves from age $x$ to age $x+1$;
+fish that would reach age $A+1$ are removed.
+\end{description}
+
+We fix the convention that \emph{the year starts right after ageing}, so
+$\mathsf{Age}$ is always the last event of the year and the ages are constant
+during the other three events. The three remaining events can be arranged in
+$3! = 6$ orders.
+
+\paragraph{The maturation probability depends on the position of
+$\mathsf{Mat}$ relative to $\mathsf{Spawn}$.}
+The ogive $\omega(a)$ is, by its definition in Section~\ref{sec:notation}, the
+mature fraction \emph{at the time of spawning} among fish of age $a$. During a
+year in which fish have age $a$:
+\begin{itemize}
+\item If $\mathsf{Mat}$ comes \emph{before} $\mathsf{Spawn}$, it must take the
+mature fraction from $\omega(a-1)$ (last year's spawning value) to
+$\omega(a)$ (this year's). So $q(a) = p(a-1)$.
+\item If $\mathsf{Mat}$ comes \emph{after} $\mathsf{Spawn}$, it must take the
+mature fraction from $\omega(a)$ to $\omega(a+1)$, ready for next year's
+spawning. So $q(a) = p(a)$.
+\end{itemize}
+In both cases the same transition probabilities $p$ are used; only the age at
+which each is applied changes.
+
+\paragraph{Maturation commutes with mortality.}
+Because mortality multiplies the immature and mature numbers at a given age by
+the same factor $e^{-Z(x)}$ (Assumption~\ref{ass:samemort}), and maturation
+mixes only immature and mature fish of the same age, it makes no difference
+which of the two is applied first. In matrix form, for one age,
+\[
+\underbrace{\begin{pmatrix} 1-q & 0\\ q & 1\end{pmatrix}}_{\mathsf{Mat}}
+\underbrace{\begin{pmatrix} e^{-Z} & 0\\ 0 & e^{-Z}\end{pmatrix}}_{\mathsf{Mort}}
+=
+\begin{pmatrix} e^{-Z} & 0\\ 0 & e^{-Z}\end{pmatrix}
+\begin{pmatrix} 1-q & 0\\ q & 1\end{pmatrix},
+\]
+since the mortality matrix is a multiple of the identity matrix, and a multiple
+of the identity commutes with every matrix. (The catch is also unaffected,
+since it depends only on the total number at age.)
+
+\paragraph{Spawning does not commute with mortality.} If $\mathsf{Mort}$ comes
+before $\mathsf{Spawn}$, the spawning stock is
+$\sum_x W(x)\,e^{-Z(x)} N^M(x)$ instead of $\sum_x W(x) N^M(x)$, which gives
+fewer recruits. That is a different model; it would need a recalibrated
+$r_0$ to give the same stock levels.
+
+\paragraph{Consequences.} Table~\ref{tab:orders} lists the six orders. Exactly
+the three in which spawning precedes mortality reproduce v7, provided $q$ is
+chosen as above and the initial maturity is set consistently: $m_0(a) =
+\omega(a-1)$ if $\mathsf{Mat}$ precedes $\mathsf{Spawn}$ (because the first
+maturation event will raise it to $\omega(a)$ before spawning), and
+$m_0(a)=\omega(a)$ otherwise.
+
+\begin{table}[h]
+\centering
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Order (then $\mathsf{Age}$) & $q(a)$ & $m_0(a)$ needed to match v7 & Reproduces v7?\\
+\midrule
+$\mathsf{Mat}\to\mathsf{Spawn}\to\mathsf{Mort}$ & $p(a-1)$ & $\omega(a-1)$ & yes \\
+$\mathsf{Spawn}\to\mathsf{Mat}\to\mathsf{Mort}$ & $p(a)$ & $\omega(a)$ & yes \\
+$\mathsf{Spawn}\to\mathsf{Mort}\to\mathsf{Mat}$ & $p(a)$ & $\omega(a)$ & yes (this is \texttt{v8\_fixed}) \\
+$\mathsf{Mat}\to\mathsf{Mort}\to\mathsf{Spawn}$ & $p(a-1)$ & --- & no: spawning after mortality \\
+$\mathsf{Mort}\to\mathsf{Mat}\to\mathsf{Spawn}$ & $p(a-1)$ & --- & no: spawning after mortality \\
+$\mathsf{Mort}\to\mathsf{Spawn}\to\mathsf{Mat}$ & $p(a)$ & --- & no: spawning after mortality \\
+\bottomrule
+\end{tabular}
+\caption{The six possible orders of the within-year events, with ageing last.}
+\label{tab:orders}
+\end{table}
+
+The R file \texttt{simulator.8\_matprocess\_fixed.R} uses the third order. It
+computes $\SSB_t$ and the catch from the start-of-year state, applies survival,
+and then ages and matures fish in one step using $p(a)$
+(\eqref{eq:v8-surv}--\eqref{eq:v8-mat}). Since maturation commutes with
+mortality, this is the same as the second order. And since nothing happens
+between the end of one year and the start of the next, maturing at the end
+of year $t$ with $p(a)$ (fish going from age $a$ to $a+1$) is the same as
+maturing at the start of year $t+1$ with $q(a+1) = p(a)$, which is the first
+order. The first order is the one used for the continuous model below,
+because it matches the draft C++ implementation, in which maturation happens at
+the beginning of the year. The only thing that depends on which description is
+chosen is how the initial maturity is labelled: ``before the first maturation
+event'' ($\omega(a-1)$) or ``after it'' ($\omega(a)$).
+
+\subsection{Remark on \texttt{simulator.8\_matprocess.R} as originally written}
+
+The original v8 file differs from the description above in two ways, and as a
+result does not reproduce v7.
+\begin{enumerate}
+\item The matrix \texttt{MAT} is never carried from one year to the next. Every
+row starts at zero, and the maturation step sets it to $0 + (1 - 0)\,p(a) =
+p(a)$. So the model uses $m_t(a) = p(a)$ every year, which is a conditional
+probability of maturing in the coming year, not a fraction mature. For example
+at age 7 it uses $p(7) = 0.574$ instead of $\omega(7) = 0.636$, and at age 5 it
+uses $0.284$ instead of $0.057$.
+\item Because the R loop that fills \texttt{matrate} stops at age $A-1$,
+$p(A) = 0$, so 30-year-olds never count as mature.
+\end{enumerate}
+The fixed file makes three changes: it starts \texttt{MAT[1,]} at the ogive,
+carries maturity along each cohort (from \texttt{MAT[year, a]} to
+\texttt{MAT[year+1, a+1]}), and applies \texttt{matrate[a]} on the
+transition from age $a$ to $a+1$.
+
+%=====================================================================
+\section{The continuous-time model}
+\label{sec:cont}
+%=====================================================================
+
+\subsection{Goal and guiding idea}
+
+We want a model in which time $t$ is a real number (measured in years) and
+the population changes continuously, but which, when looked at only at the
+start of each year ($t = 0, 1, 2, \dots$), gives exactly the numbers of v8 (and
+hence of v7, when v8 is started from the ogive).
+
+The idea is the following. In the discrete model each event of the year
+($\mathsf{Mat}$, $\mathsf{Spawn}$, $\mathsf{Mort}$, $\mathsf{Age}$) is a
+separate operation. We give each event its own interval of time within the
+year, called a \emph{window}, and switch on the corresponding process only
+inside that window. Inside each window only one process acts, and its rate is
+constant, so the equations can be solved exactly. We then choose the rates so
+that the exact solution over the window is precisely the discrete event. One
+full year of the continuous model is then the sequence of windows, which is
+the sequence of discrete events.
+
+\subsection{Time windows}
+
+Write $\varphi(t) = t - \lfloor t \rfloor\in[0,1)$ for the \emph{phase} of the
+year: the fraction of the current year that has elapsed. ($\lfloor t\rfloor$
+is $t$ rounded down to a whole number.) Following the first order of
+Table~\ref{tab:orders}, split $[0,1)$ into four consecutive intervals
+\[
+\underbrace{[0,\ \tau_M)}_{\text{maturation}}\;
+\underbrace{[\tau_M,\ \tau_M+\tau_S)}_{\text{spawning}}\;
+\underbrace{[\tau_M+\tau_S,\ \tau_M+\tau_S+\tau_D)}_{\text{mortality}}\;
+\underbrace{[\tau_M+\tau_S+\tau_D,\ 1)}_{\text{ageing (growth)}},
+\]
+with positive lengths $\tau_M,\tau_S,\tau_D,\tau_G$ that add up to 1. For
+example, all four may equal $1/4$. For each window $X\in\{M,S,D,G\}$ define the
+\emph{indicator} $\chi_X(t)$, equal to 1 if $\varphi(t)$ lies in window $X$ and
+0 otherwise. Exactly one of the four indicators is 1 at any time.
+
+The windows must not overlap. If two processes were active at the same time,
+their effects would interact during the window (for example, spawning stock
+would shrink while spawning took place) and the window would no longer
+reproduce a single discrete event.
+
+The lengths $\tau_X$ are free: we will see that the state at the start of each
+year does not depend on them. They only affect what the population looks
+like \emph{during} the year.
+
+\subsection{Describing the population: age densities}
+
+In continuous time, age is a real number $x\ge 0$. For each maturity class
+$c\in\{I, M\}$ (immature, mature), let $u_c(t,x)$ be the \emph{age density}:
+the number of class-$c$ fish with ages between $x_1$ and $x_2$ at time $t$ is
+\[
+\int_{x_1}^{x_2} u_c(t,x)\dd x .
+\]
+
+\subsection{The four processes}
+
+\paragraph{Ageing.} We let model age advance at rate
+\begin{equation}
+G(t) = \frac{\chi_G(t)}{\tau_G} .
+\label{eq:G}
+\end{equation}
+That is, an individual's age $x(t)$ satisfies $\dd x/\dd t = G(t)$: it is
+constant outside the growth window and increases at rate $1/\tau_G$ inside it.
+Integrating over one year,
+\[
+\int_k^{k+1} G(t)\dd t = \frac{1}{\tau_G}\cdot\tau_G = 1,
+\]
+so every fish gains exactly one year of age per year, as it should. Model age
+$x$ equals real age at the start of every year. Between year starts it does
+not: it stays put for most of the year and then catches up during the growth
+window. This is a deliberate choice.
+
+\emph{Justification.} All the age-dependent quantities ($W$, $M$, $F$, $q$)
+are defined only at whole-number ages in the discrete model. By holding ages
+fixed at whole numbers outside the growth window, every rate is constant
+during the maturation, spawning and mortality windows. That makes the
+equations in those windows exactly solvable, with solutions equal to the
+discrete events. (Weights do change during the growth window, but no process
+uses weight there, so this has no effect.)
+
+\paragraph{Mortality.} The death rate (per fish, per unit time) is
+\begin{equation}
+\mu(t,x) = \chi_D(t)\,\frac{Z(x)}{\tau_D} \quad\text{for } 0\le x\le A,
+\qquad Z(0) = 0,
+\label{eq:mu}
+\end{equation}
+and fish with $x > A$ are removed immediately, at all times. Each of these
+choices has a reason:
+\begin{itemize}
+\item The factor $1/\tau_D$ compresses a full year's worth of mortality into
+a window of length $\tau_D$. Section~\ref{sec:cont-solve} shows that the
+survival over the window is then $e^{-Z(x)}$, as in the discrete model.
+\item Newborns (age 0) do not die and are not fished: $Z(0) = M(0) + F(0) = 0$.
+This is because $r_0$ counts recruits at age 1, so the discrete model applies no mortality
+between spawning and age 1. Note that \eqref{eq:selectivity} would give a
+small positive selectivity at age 0 (about $0.002$), so $F(0) = 0$ must be
+set explicitly, not computed from the formula.
+\item Removal of fish older than $A$ must \emph{not} be restricted to the
+mortality window. Fish reach age $A+1$ at the end of the growth window. If they
+were only removed during the next mortality window, they would survive
+through the next year's maturation and spawning windows and contribute to
+spawning, which v7 does not allow.
+\end{itemize}
+
+\paragraph{Catch.} The catch weight $C(t)$ accumulates as
+\begin{equation}
+\frac{\dd C}{\dd t} = \chi_D(t) \int_0^{A} \frac{F(x)}{\tau_D}\, W(x)\,
+\bigl(u_I(t,x) + u_M(t,x)\bigr)\dd x ,
+\label{eq:catch}
+\end{equation}
+which is the fishing part of the death rate, times weight, summed over all
+fish. The catch in year $k$ is $Y_k = C(k+1) - C(k)$.
+
+\paragraph{Maturation.} Immature fish become mature at rate
+\begin{equation}
+\rho(t,x) = \chi_M(t)\,\frac{-\ln\bigl(1 - q(x)\bigr)}{\tau_M},
+\qquad q(x) = p(x-1),
+\label{eq:rho}
+\end{equation}
+where $q(x) = p(x-1)$ because in the chosen order maturation precedes spawning
+(Table~\ref{tab:orders}). The form of $\rho$ is derived in
+Section~\ref{sec:cont-mat}.
+
+\paragraph{Spawning.} During the spawning window, a mature fish of age $x$
+produces newborns at rate
+\begin{equation}
+\beta(t,x) = \chi_S(t)\,\frac{r_0\, W(x)}{\tau_S\,\bigl(1 + \SSB(t)/B_{1/2}\bigr)},
+\qquad
+\SSB(t) = \int_0^{A} W(x)\, u_M(t,x)\dd x ,
+\label{eq:beta}
+\end{equation}
+so the total rate of births is
+\begin{equation}
+B(t) = \int_0^A \beta(t,x)\, u_M(t,x)\dd x
+= \chi_S(t)\,\frac{r_0}{\tau_S}\,\frac{\SSB(t)}{1 + \SSB(t)/B_{1/2}} .
+\label{eq:B}
+\end{equation}
+Newborns are immature and have age $x = 0$. The density dependence acts through
+the factor $1 + \SSB(t)/B_{1/2}$: each fish's fecundity depends on the total
+spawning stock at that moment. This is the per-fish form of the Beverton--Holt
+function. Summed over fish, it gives $B(t)$ proportional to $\Rec(\SSB(t))$.
+
+\subsection{The balance equations}
+\label{sec:pde}
+
+Consider the immature fish with ages in a small interval $[x, x+\Delta x]$.
+Their number is approximately $u_I(t,x)\Delta x$. Over a short time $\Delta t$
+this number changes for three reasons:
+\begin{enumerate}
+\item Fish age into the interval across its lower end $x$ and out across its
+upper end $x+\Delta x$. The number crossing age $x$ per unit time (the
+\emph{flux}) is $G(t)\,u_I(t,x)$: the density of fish at $x$ times the speed at
+which they move through ages. The net inflow is
+$\bigl[G u_I(t,x) - G u_I(t,x+\Delta x)\bigr]\Delta t$.
+\item Fish die: $\mu\, u_I\,\Delta x\,\Delta t$.
+\item Fish mature (and so leave the immature class): $\rho\, u_I\,\Delta x\,\Delta t$.
+\end{enumerate}
+Setting the change in number equal to the sum of these contributions, dividing
+by $\Delta x\,\Delta t$ and letting both go to zero gives
+\begin{align}
+\frac{\partial u_I}{\partial t} + G(t)\,\frac{\partial u_I}{\partial x}
+&= -\bigl(\mu(t,x) + \rho(t,x)\bigr)\, u_I, \label{eq:pde-I}\\
+\frac{\partial u_M}{\partial t} + G(t)\,\frac{\partial u_M}{\partial x}
+&= -\mu(t,x)\, u_M + \rho(t,x)\, u_I, \label{eq:pde-M}
+\end{align}
+where the second equation is obtained the same way, except that maturing fish
+\emph{enter} the mature class. (Because $G$ does not depend on $x$, the flux
+term $\partial(G u)/\partial x$ simplifies to $G\,\partial u/\partial x$.)
+This pair of equations is a form of the McKendrick--von Foerster equation,
+the standard balance law for age-structured populations.
+
+\paragraph{Births and a difficulty at age 0.} In the usual setting, newborns
+enter through a \emph{boundary condition} at age 0: the flux of fish leaving
+age 0, $G(t)\,u_I(t,0)$, equals the birth rate $B(t)$. Here this fails:
+births occur only during the spawning window, where $G = 0$. Newborns
+cannot move away from age 0, so they accumulate there. At the end of the
+spawning window there is a finite number of fish, all of exactly age 0. A
+density cannot describe a finite number of individuals sitting at a single
+point. The way out is to describe the population as a collection of groups of
+identical individuals, which is done next. This description is exact, and
+equivalent to \eqref{eq:pde-I}--\eqref{eq:pde-M} wherever the latter make
+sense.
+
+\subsection{The population as a set of cohorts}
+\label{sec:cohorts}
+
+\begin{lemma}
+\label{lem:cohorts}
+Suppose that at $t = 0$ all fish have whole-number ages. Then at every time
+$t\ge 0$, the population consists of finitely many groups (\emph{cohorts}),
+each made up of individuals that all have exactly the same age.
+\end{lemma}
+
+\begin{proof}
+Three facts combine. (i) At $t=0$ fish occur only at the ages $1,\dots,A$, so
+there are at most $A$ groups. (ii) All fish age at the same speed $G(t)$, which
+does not depend on their age, so two fish with the same age at some time have
+the same age at all later times. A group never spreads out. (iii) New fish
+appear only at age 0 and only during the spawning window, when $G = 0$, so all
+newborns of one year have age 0 until the growth window and then age together.
+Each year therefore adds exactly one new group.
+\end{proof}
+
+Label the cohorts by $j$. Cohort $j$ has age $x_j(t)$, $n_{j,I}(t)$ immature
+members and $n_{j,M}(t)$ mature members. Applying the reasoning of
+Section~\ref{sec:pde} to a single cohort (all its members share the same age,
+so they all experience the same rates):
+\begin{align}
+\frac{\dd x_j}{\dd t} &= G(t), \label{eq:coh-x}\\
+\frac{\dd n_{j,I}}{\dd t} &= -\bigl(\mu(t,x_j) + \rho(t,x_j)\bigr)\, n_{j,I}, \label{eq:coh-I}\\
+\frac{\dd n_{j,M}}{\dd t} &= -\mu(t,x_j)\, n_{j,M} + \rho(t,x_j)\, n_{j,I}. \label{eq:coh-M}
+\end{align}
+Spawning stock biomass and catch become sums over cohorts:
+\begin{equation}
+\SSB(t) = \sum_j W(x_j)\, n_{j,M}(t), \qquad
+\frac{\dd C}{\dd t} = \chi_D(t)\sum_j \frac{F(x_j)}{\tau_D}\, W(x_j)\,\bigl(n_{j,I} + n_{j,M}\bigr).
+\label{eq:coh-ssb}
+\end{equation}
+At the start of each spawning window a new cohort is created with $x = 0$ and
+$n_I = n_M = 0$. During the window its immature count grows by births:
+\begin{equation}
+\frac{\dd n_{\text{new},I}}{\dd t} = B(t).
+\label{eq:coh-birth}
+\end{equation}
+A cohort is deleted when its age exceeds $A$.
+
+(For readers who know the notation: this is the same as writing
+$u_c(t,x) = \sum_j n_{j,c}(t)\,\delta\bigl(x - x_j(t)\bigr)$, where $\delta$ is
+the Dirac delta, a ``spike'' at one age holding a finite number of fish.
+Inserting this into \eqref{eq:pde-I}--\eqref{eq:pde-M} gives
+\eqref{eq:coh-x}--\eqref{eq:coh-M}.)
+
+\subsection{Solving each window exactly}
+\label{sec:cont-solve}
+
+We now solve the cohort equations over each window of year $k$, i.e.\ over
+$t\in[k, k+1)$. Throughout, the cohort ages at the start of the year are whole
+numbers. They stay the same until the growth window, since $G = 0$ before it.
+
+\subsubsection{Maturation window, $t\in[k, k+\tau_M)$}
+\label{sec:cont-mat}
+
+Here $G = 0$, $\mu = 0$ (the mortality window has not started; removal above
+age $A$ does not apply because all ages are at most $A$), and no births occur.
+Only $\rho$ is non-zero. For a cohort of age $x$, writing
+$\lambda = -\ln(1 - q(x))/\tau_M$ for the constant maturation rate,
+\[
+\frac{\dd n_I}{\dd t} = -\lambda\, n_I, \qquad \frac{\dd n_M}{\dd t} = \lambda\, n_I .
+\]
+The first equation is solved as in \eqref{eq:decay-ode}--\eqref{eq:decay-sol}:
+$n_I(k + s) = n_I(k)\,e^{-\lambda s}$. At the end of the window,
+\[
+n_I(k + \tau_M) = n_I(k)\, e^{-\lambda \tau_M}
+= n_I(k)\, e^{\ln(1 - q(x))} = \bigl(1 - q(x)\bigr)\, n_I(k).
+\]
+Adding the two equations shows $\dd(n_I + n_M)/\dd t = 0$: maturation does not
+change the cohort size. Therefore
+\[
+n_M(k+\tau_M) = n_M(k) + n_I(k) - n_I(k+\tau_M) = n_M(k) + q(x)\, n_I(k).
+\]
+This is exactly the discrete event $\mathsf{Mat}$. The rate was chosen so that
+this would hold: the requirement
+$e^{-\lambda\tau_M} = 1 - q$ forces $\lambda = -\ln(1-q)/\tau_M$.
+
+\emph{The case $q(x) = 1$.} Then $-\ln(1-q) = +\infty$: no finite rate moves
+every immature fish within a finite time, since exponential decay never
+reaches zero. With the data used here this happens for 13-year-olds
+($q(13) = p(12) = 1$). There are two equivalent ways to handle it:
+\begin{itemize}
+\item treat maturation in this case as an instantaneous transfer of all
+immature fish to the mature class at the start of the window (the limit of
+ever larger rates); or
+\item treat maturation in general as an instantaneous event (a ``pulse'') at
+$\varphi = 0$, i.e.\ let $\tau_M\to 0$, and apply $\mathsf{Mat}$ directly.
+\end{itemize}
+Both give the discrete event exactly. In the second option there are only three
+windows of positive length, with $\tau_S+\tau_D+\tau_G = 1$.
+
+\subsubsection{Spawning window, $t\in[k+\tau_M,\ k+\tau_M+\tau_S)$}
+
+Here $G = 0$, $\mu = 0$ and $\rho = 0$. So for every existing cohort,
+$n_I$, $n_M$ and $x$ are constant throughout the window. The only change is the
+growth of the newborn cohort.
+
+\emph{Claim: $\SSB(t)$ is constant during the window.} By
+\eqref{eq:coh-ssb}, $\SSB$ depends only on the ages and mature counts of
+cohorts. These are constant for existing cohorts, and the newborn cohort has
+$n_M = 0$ (newborns are immature, and no maturation occurs in this window).
+So $\SSB(t) = \SSB_k$, the value at the start of the window.
+
+Consequently $B(t)$ in \eqref{eq:B} is constant during the window, and the
+total number of births is
+\[
+\int_{k+\tau_M}^{k+\tau_M+\tau_S} B(t)\dd t
+= \tau_S\cdot \frac{r_0}{\tau_S}\,\frac{\SSB_k}{1 + \SSB_k/B_{1/2}}
+= \Rec(\SSB_k).
+\]
+The factor $1/\tau_S$ in \eqref{eq:beta} was chosen so that the window length
+cancels. The newborn cohort therefore has $\Rec(\SSB_k)$ immature members at
+age 0 at the end of the window. And $\SSB_k$ is computed from the state after
+maturation and before any mortality, as in the discrete model.
+
+\subsubsection{Mortality window, $t\in[k+\tau_M+\tau_S,\ k+\tau_M+\tau_S+\tau_D)$}
+
+Here only $\mu$ is non-zero. For a cohort of age $x$, both $n_I$ and $n_M$
+satisfy $\dd n/\dd t = -(Z(x)/\tau_D)\, n$, so, as in \eqref{eq:decay-sol},
+over the window
+\[
+n(\text{end}) = n(\text{start})\, e^{-(Z(x)/\tau_D)\,\tau_D} = e^{-Z(x)}\, n(\text{start}).
+\]
+For the newborn cohort, $Z(0) = 0$, so it is unchanged. For the catch, let
+$s$ be time since the window started and $n(s) = n(\text{start})\,e^{-Z s/\tau_D}$.
+Then
+\begin{align*}
+\int_0^{\tau_D} \frac{F}{\tau_D}\, W\, n(s)\dd s
+&= \frac{F W\, n(\text{start})}{\tau_D}\int_0^{\tau_D} e^{-Z s/\tau_D}\dd s
+ = \frac{F W\, n(\text{start})}{\tau_D}\cdot\frac{\tau_D}{Z}\bigl(1 - e^{-Z}\bigr)\\
+&= \frac{F}{Z}\bigl(1 - e^{-Z}\bigr)\, W\, n(\text{start}),
+\end{align*}
+which is the Baranov term \eqref{eq:baranov-derivation}. (When $Z = 0$ the
+fishing rate is also 0 and the contribution is 0.) Summing over cohorts, the
+catch accumulated in the window equals $Y_k$ from \eqref{eq:v7-yield}.
+
+This is the same calculation as in Section~\ref{sec:baranov}, with the year
+compressed into a window of length $\tau_D$. Mortality over the window is
+exactly the discrete event $\mathsf{Mort}$, including the catch.
+
+\subsubsection{Growth window, $t\in[k+1-\tau_G,\ k+1)$}
+
+Here only $G$ is non-zero, and $G = 1/\tau_G$. By \eqref{eq:coh-x}, every
+cohort's age increases by $\tau_G\cdot(1/\tau_G) = 1$ over the window; the
+counts $n_I$, $n_M$ do not change. The newborn cohort goes from age 0 to age 1;
+the cohort of age $A$ reaches age $A+1$ at the end of the window and is removed.
+This is exactly the discrete event $\mathsf{Age}$, with recruits placed at age 1.
+
+\subsection{The main result}
+
+\begin{proposition}[Exact correspondence]
+\label{prop:main}
+Let the continuous model have windows in the order maturation, spawning,
+mortality, growth, with any positive lengths summing to 1 (or with maturation
+as an instantaneous pulse at the start of the year), rates
+\eqref{eq:G}--\eqref{eq:beta}, $Z(0)=F(0)=0$, and removal of fish above age
+$A$ at all times. Start it at $t=0$ with one cohort at each age $a=1,\dots,A$
+having $n_I = (1 - m_0(a))N_0(a)$ and $n_M = m_0(a)N_0(a)$. Run v8 in the order
+$\mathsf{Mat}\to\mathsf{Spawn}\to\mathsf{Mort}\to\mathsf{Age}$ with
+$q(a) = p(a-1)$ from the same $N_0$, $m_0$.
+
+Then for every whole number $k\ge 0$ and every age $a$:
+\begin{enumerate}
+\item the cohort of age $a$ at time $t = k$ has $n_I + n_M = N_k(a)$ and
+$n_M/(n_I + n_M) = m_k(a)$;
+\item the spawning stock during the spawning window of year $k$ equals $\SSB_k$;
+\item the catch accumulated during year $k$ equals $Y_k$; and
+\item the number of newborns produced in year $k$ equals $N_{k+1}(1)$.
+\end{enumerate}
+If moreover $m_0(a) = \omega(a-1)$, all of these also equal the corresponding v7
+quantities.
+\end{proposition}
+
+\begin{proof}
+By induction on $k$. At $k = 0$, statement 1 holds by construction. Suppose it
+holds at time $k$. Section~\ref{sec:cont-solve} showed that the exact
+solution over the four windows of year $k$ is, in turn, the discrete event
+$\mathsf{Mat}$, then $\mathsf{Spawn}$ (statements 2 and 4), then $\mathsf{Mort}$
+(statement 3), then $\mathsf{Age}$. Composing them, the state at time $k+1$ is
+the discrete state $(N_{k+1}, m_{k+1})$, which is statement 1 at $k+1$. The last
+sentence follows from Section~\ref{sec:order}: with maturation before spawning
+and $m_0(a)=\omega(a-1)$, the first maturation event produces $\omega(a)$, after
+which the proof of Proposition~\ref{prop:v8-v7} applies.
+\end{proof}
+
+\paragraph{Other orders of events.} Nothing in the argument depends on the
+particular order of the windows; it relies only on (i) one process per window,
+(ii) ages being fixed outside the growth window, and (iii) each window's exact
+solution being the corresponding discrete event. So for \emph{any} order of
+events in the discrete v8 model, the continuous model with the windows in the
+same order (and $q$ chosen according to Table~\ref{tab:orders}) gives the same
+results at the start of each year. This is the sense in which the continuous
+model allows the order of growth, maturation, mortality and spawning to be
+specified.
+
+\subsection{Correspondence table}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{@{}p{0.38\textwidth}p{0.55\textwidth}@{}}
+\toprule
+Discrete (v8) & Continuous \\
+\midrule
+Start of year $t$ & Time $t = k$ (phase 0), before the maturation window \\
+$N_t(a)$ & $n_I + n_M$ of the cohort with $x_j(k) = a$ \\
+$m_t(a)$ & $n_M/(n_I+n_M)$ of that cohort at $t = k$ \\
+Maturation with probability $q$ & Rate $-\ln(1-q)/\tau_M$ over the maturation window (or an instantaneous pulse) \\
+$\SSB_t$ & $\SSB(t)$ during the spawning window (constant there) \\
+$\Rec(\SSB_t)$ & Births integrated over the spawning window \\
+Survival $e^{-Z(a)}$ & Rate $Z(a)/\tau_D$ over the mortality window \\
+Catch $Y_t$ (Baranov) & Catch rate \eqref{eq:catch} integrated over the mortality window \\
+Ageing $a\to a+1$ & Rate $1/\tau_G$ over the growth window \\
+Recruits at age 1 & Newborn cohort at age 0, unharmed ($Z(0)=0$) until it ages to 1 \\
+No fish older than $A$ & Removal at $x > A$, at all times \\
+$m_0(a)$ (before first maturation) & Initial split of each cohort into $n_I$, $n_M$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Assumptions of the continuous model, collected}
+
+In addition to the assumptions of v7 and v8:
+\begin{enumerate}[label=(C.\arabic*)]
+\item The year is divided into non-overlapping windows; exactly one process is
+active in each.
+\item All fish age at the same speed, which depends on time but not on age, and
+ageing happens only in the growth window. Model age equals true age at the
+start of each year.
+\item Rates within a window depend only on the (fixed) age of the fish, apart
+from the density dependence of births, which depends on $\SSB(t)$. $\SSB(t)$
+is constant within the spawning window.
+\item Newborns are immature, do not die, are not fished, and do not mature
+before age 1.
+\item Fish older than $A$ are removed immediately.
+\item The initial population consists of cohorts at whole-number ages.
+\end{enumerate}
+
+%=====================================================================
+\section{Numerical check}
+%=====================================================================
+
+The R script \texttt{check\_equivalence.R} runs v7, v8 as originally written,
+v8 fixed, and the continuous model (cohort equations
+\eqref{eq:coh-x}--\eqref{eq:coh-birth} integrated numerically with the
+\texttt{deSolve} package, windows of length $1/4$) for 100 years at $h = 0.3$
+from the same initial condition. Relative to v7, the maximum relative differences
+in numbers at age, $\SSB$, catch and recruitment were:
+
+\begin{center}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Model & $N$ & $\SSB$ & $Y$ & $\Rec$ \\
+\midrule
+v8 as originally written & $17$ & $18$ & $0.46$ & $17$ \\
+v8 fixed & $0$ & $9\times10^{-16}$ & $0$ & $0$ \\
+Continuous (windows) & $7\times 10^{-11}$ & $4\times10^{-11}$ & $3\times10^{-11}$ & $4\times10^{-11}$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+These are for the v7 initial condition \eqref{eq:v7-ic}; the initial condition
+$N_0(a) = N_{\mathrm{ini}}/a$ gives the same pattern. The differences for v8
+fixed are at the level of floating-point rounding. Those for the continuous
+model are at the level of the tolerance requested from the ODE solver. Both
+agree with v7 up to numerical precision, as Propositions~\ref{prop:v8-v7}
+and~\ref{prop:main} predict.
+
+%=====================================================================
+\section{Extensions}
+\label{sec:extensions}
+%=====================================================================
+
+\paragraph{Recruitment noise.} In the R code, recruitment can be multiplied by
+a random factor $\varepsilon_t = \exp(\xi_t)$ with $\xi_t$ normally distributed
+with mean $-s_f^2/2$ and standard deviation $s_f$. (The mean is chosen so that
+the average of $\varepsilon_t$ is 1.) In the continuous model, draw one
+$\varepsilon_k$ per year and multiply $\beta$ in \eqref{eq:beta} by it,
+keeping it constant over the whole spawning window. The births then
+integrate to $\varepsilon_k\,\Rec(\SSB_k)$, as in the discrete model.
+
+\paragraph{Effort dynamics.} If the fishing mortality of year $t$ depends on
+the state at the start of the year (as in the effort model of the R code), the
+correspondence still holds. Compute $F_{\max,k}$ from the state at $t = k$ and
+keep it fixed during the mortality window of year $k$.
+
+\paragraph{Maturity-dependent mortality.} If immature and mature fish had
+different mortality rates, Assumption~\ref{ass:samemort} would fail. Then
+\eqref{eq:p} would no longer reproduce the ogive among survivors, maturation
+would no longer commute with mortality, and v8 would no longer reduce to v7. The
+continuous model handles this without change (the cohort equations already
+track $n_I$ and $n_M$ separately), but the discrete counterpart must then
+specify the order of $\mathsf{Mat}$ and $\mathsf{Mort}$ explicitly.
+
+%=====================================================================
+\appendix
+\section{Symbols, code names and values}
+%=====================================================================
+
+\begin{center}
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{@{}llll@{}}
+\toprule
+Symbol & Meaning & R name & Value \\
+\midrule
+$A$ & maximum age & \texttt{ages} & 30 \\
+$N_{\mathrm{ini}}$ & initial number at age 1 & \texttt{N.ini} & $5\times10^{8}$ \\
+$L_\infty, k, a_0$ & von Bertalanffy growth & \texttt{Linf, k, a0} & $196,\ 0.0555,\ -0.937$ \\
+$\theta, g$ & weight--length & \texttt{theta, g} & $8.10\times10^{-6},\ 3.01$ \\
+$M(a)$ & natural mortality & \texttt{M} & $1.489, \dots, 0.200$ \\
+$\omega(a)$ & maturity ogive & \texttt{mat} & $0,0,0.0002,\dots,1$ \\
+$p(a)$ & maturation probability, $a\to a+1$ & \texttt{matrate} & eq.~\eqref{eq:p} \\
+$r_0$ & recruits per kg SSB (small stock) & \texttt{r0} & $21.77$ \\
+$B_{1/2}$ & half-saturation SSB & \texttt{Bhalf} & $3.654\times10^{8}$ \\
+$L_{F50}, s_F$ & selectivity & \texttt{LF50, SF} & $61.48,\ 0.1222$ \\
+$h$ & harvest proportion & \texttt{h.prop} & policy input \\
+$F_{\max}$ & maximum fishing mortality & \texttt{F.max} & $-\ln(1-h)$ \\
+$s_f$ & recruitment noise s.d. & \texttt{sf} & $0.486$ \\
+$\tau_M,\tau_S,\tau_D,\tau_G$ & window lengths & --- & e.g.\ $1/4$ each \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\end{document}

@@ -83,7 +83,11 @@ class Fish{
 class PSPMFish : public IndividualBase<DIM, CAT>, public Fish{
 	public:
 	double init_density(void * _env, double bf){
-		return 5.0e8/x[0];
+#ifdef _IC_AGE1_ONLY_
+	return (fabs(x[0] - 1) < 1e-6)? 5.0e8 : 0;
+#else
+	return 5.0e8/x[0];
+#endif
 	}
 
 	// "size" is age in this model

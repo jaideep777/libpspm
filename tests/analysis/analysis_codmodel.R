@@ -1,7 +1,10 @@
 library(tidyverse)
 
+IC_AGE1_ONLY = FALSE
+
 source("demo/cod_model/parameters.cod.R")
-source("demo/cod_model/simulator.8_matprocess.R")
+# source("demo/cod_model/simulator.7.R")
+source("demo/cod_model/simulator.8_matprocess_fixed.R")
 
 res = simulate(0,45,display=T)
 
@@ -67,7 +70,7 @@ p5 <- df |> setNames(c("t", "a", "var", "value")) |>
   labs(y="age", x="years", fill="mat")
 
 
-res$mat = rowSums(res$N*res$MAT)/rowSums(res$N)
+# res$mat = rowSums(res$N*res$MAT)/rowSums(res$N)
 
 p6 = df |> setNames(c("t", "a", "var", "value")) |> 
   filter(var %in% c("U_tot", "mat")) |> 
@@ -85,6 +88,6 @@ p6 = df |> setNames(c("t", "a", "var", "value")) |>
 library(patchwork)  
 
 print(
-  (p1 + p1.1) / (p3 + (p3+scale_x_log10()+scale_y_log10()))  / (p2 + p6) / (p4 + p5)
+  (p1 + p1.1) / (p3 + (p3+scale_x_log10()+scale_y_log10()))  / (p2 + p2) / (p4 + p5)
 )
 

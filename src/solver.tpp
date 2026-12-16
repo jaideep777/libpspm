@@ -15,7 +15,7 @@ template<typename AfterStepFunc>
 void Solver::step_to(double tstop, AfterStepFunc &afterStep_user){
 	// do nothing if tstop is <= current_time
 	// std::cout << "step to: current time: " << current_time << "\tt_stop: " << tstop << std::endl;
-	bool step_debug = false;
+	bool step_debug = true;
 	
 	if (tstop <= current_time) return;
 	
@@ -31,11 +31,13 @@ void Solver::step_to(double tstop, AfterStepFunc &afterStep_user){
 
 		if (control.sync_cohort_insertion) t_next_cohort_insertion = tstop;
 
-		// prevent a tiny substep due to inexact match (floating point comparison) between t_next_cohort_insertion and tstop
+		// prevent a tiny substep due to inexact match (floating point comparison) between t_next_cohort_insertion/t_next_discrete_transition and tstop
 		if (std::fabs(tstop - t_next_cohort_insertion) < control.cohort_insertion_tol) t_next_cohort_insertion = tstop; 
+		if (std::fabs(tstop - t_next_discrete_transition) < control.cohort_insertion_tol) t_next_discrete_transition = tstop; 
 
 		while(current_time < tstop){
 			double tnext = std::fmin(tstop, t_next_cohort_insertion);
+			tnext = std::fmin(tnext, t_next_discrete_transition);
 			
 			if (step_debug) std::cout << std::setprecision(20) << "Stepping: " << ((tnext < tstop)? "(substep) ":"") << current_time << " --> " << tnext << '\n';
 			if (method == SOLVER_IEBT) stepTo_implicit(tnext, after_step, &Solver::stepU_iEBT);
@@ -48,9 +50,15 @@ void Solver::step_to(double tstop, AfterStepFunc &afterStep_user){
 				mergeCohorts_EBT();
 				removeDeadCohorts_EBT();
 				addCohort_EBT();  // Add new cohort if N0 > 0. Add after removing dead ones otherwise this will also be removed. 
-				splitCohortsByStateTransition_EBT(control.cohort_insertion_dt);
 				t_next_cohort_insertion += control.cohort_insertion_dt;
 			}			
+
+			if (tnext >= t_next_discrete_transition){
+				if (step_debug) std::cout << std::setprecision(12) << "executing discrete state transition (" << current_time << ")\n";
+				splitCohortsByStateTransition_EBT(control.cohort_insertion_dt);
+				t_next_discrete_transition += control.ebt_state_transition_dts[i_next_discrete_transition];
+				i_next_discrete_transition = (i_next_discrete_transition+1) % control.ebt_state_transition_dts.size();
+			}
 
 		}
 	}

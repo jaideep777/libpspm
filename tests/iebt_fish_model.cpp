@@ -7,6 +7,7 @@
 using namespace std;
 
 #define _FISHERY_DT_ (1/12.0)
+//#define _IC_AGE1_ONLY_
 
 #include "cod_model.h"
 
@@ -25,10 +26,15 @@ int main(){
 	Solver S(SOLVER_IEBT);
 	S.control.ode_ifmu_stepsize = _FISHERY_DT_;
 	S.control.cohort_insertion_dt = 1;
+	S.control.ebt_state_transition_dts = {1};
+	S.control.ebt_state_transition_delay = 1;
+
 	S.setEnvironment(&E);
 	S.addSpecies({30}, {0.5}, {30.5}, {false}, &spp, 0, -1);
 	S.species_vec[0]->set_xb({0.001});
 	S.print();
+
+	S.initialize();
 
 	ofstream fout1;
 	fout1.open("iebt_fish_u.txt");
