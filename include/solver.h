@@ -89,6 +89,7 @@ class Solver{
 	double N0;
 	double t_next_cohort_insertion = 0;
 	double t_next_discrete_transition = 0;
+	double t_last_discrete_transition = 0; // time of the previous discrete transition (or t0), used to compute the elapsed interval passed to the transition
 	int i_next_discrete_transition = 0;
 
 	void realizeEbtBoundaryCohort(Species_Base * spp);
