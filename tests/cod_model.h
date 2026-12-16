@@ -8,6 +8,12 @@ class SeaEnv;
 
 const int DIM = 1, CAT = 2;
 
+// Seasonal process windows, as phase within the year: phase = t - floor(t) in [0,1)
+const double maturation_window_start = 0.00, maturation_window_end = 0.25;
+const double spawning_window_start   = 0.25, spawning_window_end   = 0.50;
+const double mortality_window_start  = 0.50, mortality_window_end  = 0.75;
+const double growth_window_start     = 0.75, growth_window_end     = 1.00;
+
 
 struct FishParams {
 	// biology
@@ -97,13 +103,18 @@ class PSPMFish : public IndividualBase<DIM, CAT>, public Fish{
 
 	// age-growth rate is always 1
 	array<double,DIM> growthRate(double t, void * env){
-		bool growth_window = fmodf(t, 1) >= 0.75; 
+		bool growth_window = (fmodf(t, 1) >= growth_window_start) && (fmodf(t, 1) < growth_window_end); 
 		double growth_rate = (growth_window)? 4 : 0;
 		return {growth_rate};
 	}
 
 	double mortalityRate(double t, void * env){
-		bool mortality_window = (fmodf(t, 1) > 0.25) && (fmodf(t, 1) <= 0.5); 
+		// Age cap applies at all times (no plus group): fish that grow past amax are removed immediately,
+		// so they don't survive into the next maturation/spawning windows.
+		// lround, because after growth the age can be a+1-eps.
+		if (lround(age) > par.amax) return 1e20;
+
+		bool mortality_window = (fmodf(t, 1) > mortality_window_start) && (fmodf(t, 1) <= mortality_window_end); 
 		double mort_rate = (mortality_window)? Fish::naturalMortalityRate(q) : 0;
 
 		double dt = _FISHERY_DT_;
@@ -122,7 +133,7 @@ class PSPMFish : public IndividualBase<DIM, CAT>, public Fish{
 	}
 
 	std::vector<std::vector<double>> get_transition_matrix(double t, void * _env){
-		bool maturation_window = fmodf(t, 1) < 0.25; 
+		bool maturation_window = (fmodf(t, 1) >= maturation_window_start) && (fmodf(t, 1) < maturation_window_end); 
 		double p = (maturation_window)? Fish::maturation_rate() : 0; // No scaling up here because this is applied once per year
 		p = (p > 1)? 1 : p; // cap at 1
 		return {{1-p, p}, {0.0, 1.0}};
@@ -156,7 +167,7 @@ class SeaEnv : public EnvironmentBase{
 
 
 double PSPMFish::birthRate(double t, void * _env){
-	bool spawning_window = (fmodf(t, 1) > 0.5) && (fmodf(t, 1) <= 0.75); 
+	bool spawning_window = (fmodf(t, 1) > spawning_window_start) && (fmodf(t, 1) <= spawning_window_end); 
 	auto env = static_cast<SeaEnv*>(_env);
 	double birth_rate_annualized = q*par.r0*weight / (1 + env->ssb/par.Bhalf);
 	return (spawning_window)? birth_rate_annualized*4 : 0;

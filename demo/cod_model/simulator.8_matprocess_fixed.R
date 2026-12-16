@@ -92,7 +92,7 @@ simulate<-function(h.prop,LF50,display=FALSE){
 		SSB<-sum(N[year,]*W*MAT[year,])
 		# Recruitment
 		N[year+1,1]<-r0*SSB/(1+SSB/Bhalf)#*exp(rnorm(n=1,mean=-sf^2/2,sd=sf))  # JAI:: Remove environmental stoch for testing
-		# Growth
+		# Mortality + Growth
 		N[year+1,2:ages]<-N[year,1:(ages-1)]*s[1:(ages-1)]
 		# Maturation (FIX): end of year, carried along the cohort diagonal.
 		# matrate[a] = P(mature by age a+1 | immature at age a), so it is applied as a -> a+1

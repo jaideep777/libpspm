@@ -15,7 +15,7 @@ p1 = df |> setNames(c("t", "a", "var", "value")) |>
   pivot_wider(names_from = var, values_from=value) |> 
   ggplot() +
   geom_line(aes(x=t, y=ssb/1e9), col="cyan3") + 
-  geom_point(data = tibble(y=res$summaries$SSB/1e9, x=0:249)[1:100,],
+  geom_point(data = tibble(y=res$summaries$SSB/1e9, x=1:250)[1:100,],
              aes(x=x,y=y), col="red") + 
   labs(y="SSB (MT)", x="Years")
 
@@ -24,7 +24,7 @@ p1.1 = df |> setNames(c("t", "a", "var", "value")) |>
   pivot_wider(names_from = var, values_from=value) |> 
   ggplot() +
   geom_line(aes(x=t, y=tsb/1e9), col="cyan3") + 
-  geom_point(data = tibble(y=res$summaries$TSB/1e9, x=0:249)[1:100,],
+  geom_point(data = tibble(y=res$summaries$TSB/1e9, x=1:250)[1:100,],
              aes(x=x,y=y), col="red") + 
   labs(y="TSB (MT)", x="Years")
 
