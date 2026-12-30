@@ -1081,6 +1081,155 @@ before age 1.
 \end{enumerate}
 
 %=====================================================================
+\section{Fishing in the \texttt{libpspm} implementation}
+\label{sec:fishing}
+%=====================================================================
+
+Section~\ref{sec:cont} defines fishing in continuous time: the fishing
+mortality $F(x)$ of \eqref{eq:F} is part of the death rate \eqref{eq:mu}, and
+the catch accumulates according to \eqref{eq:catch}. The library solves these
+equations in time steps of finite length $\Delta$ (in the test program,
+$\Delta = 1/12$). This section shows how the rates are written so that the
+result is exact for any $\Delta$ that divides the mortality window, and then
+derives how the equilibrium depends on the harvest proportion $h$.
+
+\subsection{Fishing mortality at age}
+
+The fishing mortality of a fish of age $x$ in the code is
+\begin{equation}
+F(x) =
+\begin{cases}
+\dfrac{-\ln(1-h)}{1 + \exp\!\bigl(-s_F\,(L(x) - L_{F50})\bigr)} & 1 \le x \le A,\\[2ex]
+0 & \text{otherwise.}
+\end{cases}
+\label{eq:F-impl}
+\end{equation}
+The lower limit makes $F(0) = 0$ for newborns, as Proposition~\ref{prop:main}
+requires. Fishing mortality does not depend on maturity, so
+Assumption~\ref{ass:samemort} still holds: fishing changes how many fish reach
+each age, but not the maturation probabilities $p(a)$. The harvest proportion
+must satisfy $0\le h<1$, because $F_{\max}\to\infty$ as $h\to 1$.
+
+For a fish that is also exposed to natural mortality, the proportion actually
+caught in a year is $\frac{F}{Z}(1-e^{-Z})$. This is less than
+$1-e^{-F}\le h$, because some fish die naturally before they can be caught.
+
+\subsection{Mortality over one time step}
+
+Let the mortality window contain $m = \tau_D/\Delta$ steps, with $m$ a whole
+number, and let $n_i$ be the size of a cohort of age $x$ at the start of step
+$i = 0,\dots,m-1$. The solver (IEBT) uses the implicit Euler method, which
+advances the cohort with a death rate $\hat\mu$ by
+\[
+n_{i+1} = \frac{n_i}{1 + \hat\mu\,\Delta}.
+\]
+Using $\hat\mu = Z/\tau_D$ directly would give only an approximation to
+exponential decay. We therefore choose $\hat\mu$ so that one step gives the
+exact survival $e^{-Z\Delta/\tau_D}$:
+\begin{equation}
+\hat\mu(x) = \frac{e^{Z(x)\Delta/\tau_D} - 1}{\Delta}, \qquad Z(x) = M(x) + F(x)
+\quad\Longrightarrow\quad
+n_{i+1} = n_i\, e^{-Z(x)\Delta/\tau_D}.
+\label{eq:mu-impl}
+\end{equation}
+After $m$ steps, $n_m = n_0\, e^{-Z(x)}$, which is the discrete survival
+\eqref{eq:v8-surv}. As $\Delta\to 0$, $\hat\mu\to Z/\tau_D$, which is
+\eqref{eq:mu}.
+
+\subsection{Catch over one time step}
+
+In step $i$, $n_i - n_{i+1} = n_i\,(1 - e^{-Z\Delta/\tau_D})$ fish die. Within the
+window $F$ and $M$ stay in a fixed ratio, so a share $F/Z$ of these deaths is
+catch. The catch rate per fish present at the start of the step is therefore
+\begin{equation}
+\hat c(x) = \frac{F(x)}{Z(x)}\,\frac{1 - e^{-Z(x)\Delta/\tau_D}}{\Delta}\, W(x)
+\label{eq:c-impl}
+\end{equation}
+during the mortality window, and 0 otherwise. Adding up the steps, the
+intermediate cohort sizes cancel:
+\[
+\sum_{i=0}^{m-1}\hat c(x)\, n_i\,\Delta
+= \frac{F}{Z}\,W\sum_{i=0}^{m-1}(n_i - n_{i+1})
+= \frac{F}{Z}\,W\,(n_0 - n_m)
+= \frac{F}{Z}\bigl(1 - e^{-Z}\bigr)\,W\,n_0 .
+\]
+This is the Baranov term \eqref{eq:baranov-derivation}, with no error from the
+finite step. As $\Delta\to 0$, $\hat c\to F W/\tau_D$, which is
+\eqref{eq:catch}.
+
+\subsection{Accumulating the catch in the solver}
+\label{sec:catch-state}
+
+The cumulative catch $C(t)$, in kg, is a \emph{system variable}: a single number
+that the solver integrates together with the population. Its rate is the sum of
+$\hat c$ over all cohorts, immature and mature,
+\[
+r(t) = \sum_j \hat c\bigl(x_j(t)\bigr)\,\bigl(n_{j,I}(t) + n_{j,M}(t)\bigr).
+\]
+The solver advances system variables with the average of the rates at the start
+and at the end of each step,
+\[
+C(t+\Delta) = C(t) + \tfrac{\Delta}{2}\bigl(r(t) + r(t+\Delta)\bigr),
+\]
+whereas the sum above needs $r$ at the start of each step only. The two agree
+over a whole year. Let the window start at $t_0$ and let $t_i = t_0 + i\Delta$.
+Each $r(t_i)$ appears in two averages, once as the end of one step and once as
+the start of the next, and so contributes $r(t_i)\Delta$ in total. Mortality
+windows are half-open, $[t_0, t_m)$, so $r(t_m) = 0$. The rate is also 0 at all
+steps outside the window. Hence
+\begin{equation}
+C(k+1) - C(k) = \Delta\sum_{i=0}^{m-1} r(t_i) = Y_k .
+\label{eq:catch-impl}
+\end{equation}
+This uses the fact that at least one step separates the window from the start
+and end of the year. Within a mortality window, $C(t)$ itself runs half a step
+ahead, so yields should be read as differences between whole-number times.
+
+In the output of the program, $Y_k$ is written at $t = k+1$. It corresponds to
+row $k+1$ of \texttt{summaries\$Y} in R.
+
+\subsection{Equilibrium at a given harvest proportion}
+\label{sec:harvest-eq}
+
+The equilibrium can be calculated directly, which explains the shape of the
+curves of stock size and yield against $h$. Let
+\[
+\ell_h(a) = \exp\Bigl(-\sum_{j=1}^{a-1} Z(j)\Bigr), \qquad \ell_h(1) = 1,
+\]
+be the probability that a recruit survives to age $a$. It depends on $h$
+through $Z = M + F$. Define the spawning biomass per recruit and the yield per
+recruit,
+\begin{equation}
+\phi(h) = \sum_{a=1}^{A} \ell_h(a)\,W(a)\,\omega(a), \qquad
+\gamma(h) = \sum_{a=1}^{A} \ell_h(a)\,\frac{F(a)}{Z(a)}\bigl(1-e^{-Z(a)}\bigr)W(a).
+\label{eq:per-recruit}
+\end{equation}
+At equilibrium, with a constant number of recruits $R^*$ per year,
+$N^*(a) = \ell_h(a)R^*$ and $\SSB^* = \phi R^*$. Inserting this into
+$R^* = \Rec(\SSB^*)$ from \eqref{eq:BH} gives
+$1 + \SSB^*/B_{1/2} = r_0\,\phi$, and therefore
+\begin{equation}
+\SSB^* = B_{1/2}\,\bigl(r_0\,\phi(h) - 1\bigr), \qquad
+R^* = \frac{\SSB^*}{\phi(h)}, \qquad
+Y^* = \gamma(h)\,R^*,
+\qquad\text{if } r_0\,\phi(h) > 1 .
+\label{eq:harvest-eq}
+\end{equation}
+Three consequences follow.
+\begin{itemize}
+\item \emph{$\SSB^*$ and $R^*$ decrease with $h$}, because $Z$ increases, so
+$\ell_h$ and $\phi$ decrease.
+\item \emph{Yield is highest at an intermediate $h$.} It is zero at $h = 0$,
+where nothing is caught, and zero again where the stock collapses.
+\item \emph{The stock collapses if $r_0\,\phi(h)\le 1$.} The quantity
+$r_0\,\phi$ is the number of recruits that one recruit produces over its life
+in a small stock. If it is below 1, the stock declines towards zero. With the
+parameters used here, this happens for $h > 0.777$.
+\end{itemize}
+Close to this threshold the approach to equilibrium is slow, so a simulation of
+fixed length need not have reached \eqref{eq:harvest-eq}.
+
+%=====================================================================
 \section{Numerical check}
 %=====================================================================
 
@@ -1109,6 +1258,33 @@ fixed are at the level of floating-point rounding. Those for the continuous
 model are at the level of the tolerance requested from the ODE solver. Both
 agree with v7 up to numerical precision, as Propositions~\ref{prop:v8-v7}
 and~\ref{prop:main} predict.
+
+\paragraph{The library at different harvest proportions.} The script
+\texttt{analysis\_codmodel\_harvest.R} compares the \texttt{libpspm}
+implementation of Section~\ref{sec:fishing} with v8 fixed for $h = 0, 0.05,
+\dots, 0.95$. Each run lasts 250 years, starting from
+$N_0(a) = N_{\mathrm{ini}}/a$ with no mature fish, with $\Delta = 1/12$. The
+largest differences over all years and all $h$, relative to the largest value in
+the same run, were:
+
+\begin{center}
+\begin{tabular}{@{}cccccc@{}}
+\toprule
+$\SSB$ & Total biomass & $Y$ & $\Rec$ & Total number & Mature fraction \\
+\midrule
+$6.1\times10^{-13}$ & $5.3\times10^{-13}$ & $6.5\times10^{-13}$ & $4.3\times10^{-13}$ & $6.2\times10^{-13}$ & $4.8\times10^{-9}$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+For $h\le 0.8$ the difference in the mature fraction is below $10^{-13}$. It is
+compared only in years with at least one fish. In runs where the stock collapses, the two models differ in relative terms once cohorts
+are nearly empty, because the library removes cohorts with fewer than $10^{-10}$ fish
+and the R code does not.
+
+For $h\le 0.7$, the simulated $\SSB$ and $Y$ averaged over years 201--250 also agree with the
+equilibrium \eqref{eq:harvest-eq}. At $h = 0.75$ the simulation is still
+approaching it: the averages are about 1\% above the equilibrium.
 
 %=====================================================================
 \section{Extensions}
@@ -1159,6 +1335,7 @@ $B_{1/2}$ & half-saturation SSB & \texttt{Bhalf} & $3.654\times10^{8}$ \\
 $L_{F50}, s_F$ & selectivity & \texttt{LF50, SF} & $61.48,\ 0.1222$ \\
 $h$ & harvest proportion & \texttt{h.prop} & policy input \\
 $F_{\max}$ & maximum fishing mortality & \texttt{F.max} & $-\ln(1-h)$ \\
+$\Delta$ & solver time step (C++) & --- & $1/12$ \\
 $s_f$ & recruitment noise s.d. & \texttt{sf} & $0.486$ \\
 $\tau_M,\tau_S,\tau_D,\tau_G$ & window lengths & --- & e.g.\ $1/4$ each \\
 \bottomrule

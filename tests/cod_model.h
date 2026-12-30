@@ -52,6 +52,12 @@ struct FishParams {
 	double r0 = 21.77072;		// recruitment rate per kg SSB 
 	double Bhalf = 365426284;	// Half saturation constant of recruitment
 
+	// fishing
+	// NOTE: "q" is the maturity category in this code. Catchability (q in the R code) belongs to the effort model, which is not implemented.
+	double h = 0;               // harvest proportion [0,1): fraction of fully selected fish caught per year in the absence of natural mortality
+	double sel_LF50 = 61.4806;  // length at 50% selectivity (cm)
+	double sel_SF = 0.1222;     // steepness of selectivity (cm-1)
+
 	// debug
 	int flag = 0;
 };
@@ -99,6 +105,14 @@ class Fish{
 		return rate;
 	}
 
+	// Fishing mortality at age (yr-1): F(a) = Fmax * S(L(a)), with Fmax = -log(1-h) and logistic selectivity S
+	double fishingMortalityRate(){
+		int a = lround(age);
+		if (a < 1 || a > par.amax) return 0; // Newborns are not fished: F(0) = 0 must be set explicitly, because S(L(0)) ~ 0.002
+		double F_max = -log(1 - par.h);
+		return F_max / (1 + exp(-par.sel_SF*(length - par.sel_LF50)));
+	}
+
 };
 
 
@@ -132,12 +146,24 @@ class PSPMFish : public IndividualBase<DIM, CAT>, public Fish{
 		if (lround(age) > par.amax) return 1e20;
 
 		bool mortality_window = in_window(t, mortality_window_start, mortality_window_end); 
-		double mort_rate = (mortality_window)? Fish::naturalMortalityRate(q) : 0;
+		double mort_rate = (mortality_window)? Fish::naturalMortalityRate(q) + Fish::fishingMortalityRate() : 0;  // Z = M + F
 
 		double dt = _FISHERY_DT_;
 		double rate_corrected = (exp(mort_rate*4*dt)-1) / dt;
 
 		return rate_corrected;
+	}
+
+	// Catch rate (kg yr-1 per fish alive at the start of the step)
+	// In a step of the mortality window, a fraction 1-exp(-Z*4*dt) of the cohort dies, and a fraction F/Z of these deaths is catch. 
+	// Applied to the numbers at the start of each step, these add up to the Baranov catch, F/Z*(1-exp(-Z))*N*W, over the window.
+	double catchRate(double t){
+		if (!in_window(t, mortality_window_start, mortality_window_end)) return 0;
+		double F = Fish::fishingMortalityRate();
+		if (F <= 0) return 0;
+		double Z = Fish::naturalMortalityRate(q) + F;
+		double dt = _FISHERY_DT_;
+		return F/Z * (1-exp(-Z*4*dt))/dt * weight;
 	}
 
 	double birthRate(double t, void * _env);
@@ -162,6 +188,7 @@ class PSPMFish : public IndividualBase<DIM, CAT>, public Fish{
 class SeaEnv : public EnvironmentBase{
 	public:
 	double ssb = 0, tsb = 0;
+	double catch_rate = 0;  // kg yr-1
 
 	void computeEnv(double t, Solver * S, vector<double>::iterator s, vector<double>::iterator dsdt){
 		auto lambda_ssb = [S](int i, double t){
@@ -178,6 +205,16 @@ class SeaEnv : public EnvironmentBase{
 		};
 		tsb = S->state_integral(lambda_tsb, t, 0);
 
+		auto lambda_catch = [S](int i, double t){
+			auto f = static_cast<Species<PSPMFish>*>(S->species_vec[0])->getCohort(i);
+			return static_cast<PSPMFish*>(&f)->catchRate(t);
+		};
+		catch_rate = S->state_integral(lambda_catch, t, 0);
+
+		// Cumulative catch C (kg) is system variable 0, if the driver has added it: S.addSystemVariables({0}). Yield of year k is C(k+1)-C(k).
+		// The solver steps it with the mean of the rates at the start and end of the step. The catch rate is zero before and (because windows are  
+		// half-open) at the end of the mortality window, so over the window this is the sum of (rate at step start)*dt, as catchRate() needs. 
+		if (S->n_statevars_system > 0) dsdt[0] = catch_rate;
 	}
 
 };
