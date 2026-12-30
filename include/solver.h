@@ -105,7 +105,8 @@ class Solver{
 	void addSystemVariables(const std::vector<double>& s_state_0);
 	void addSpecies(std::vector<int> _J, std::vector<double> _xb, std::vector<double> _xm, std::vector<bool> log_breaks, Species_Base* _mod, int _n_accumulators, double input_birth_flux = -1);
 	void addSpecies(std::vector<std::vector<double>> xbreaks, Species_Base* _mod, int _n_accumulators, double input_birth_flux = -1);
-	void removeSpecies(Species_Base* spp);
+	void removeSpecies(Species_Base* spp); // Does not free memory. Remove species before deleting them, and only between calls to step_to()
+	void removeSpecies(const std::vector<Species_Base*>& spps);
 
 	//Species<Model>* get_species(int id);
 	int n_species();

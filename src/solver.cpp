@@ -194,17 +194,35 @@ void Solver::addSpecies(std::vector<int> _J, std::vector<double> _xb, std::vecto
 
 
 
+/// @brief Remove a species from the solver. See removeSpecies(const std::vector<Species_Base*>&)
 void Solver::removeSpecies(Species_Base * spp){
-	std::vector<Species_Base*>::iterator it = std::find(species_vec.begin(), species_vec.end(), spp);
-	if (it != species_vec.end()){
-		std::cout << "Removing species: " << spp << "\n";
-		// Not freeing memory here: allocation of memory for species is done by user, so freeing should also be done by user
-		species_vec.erase(it);
-		resizeStateFromSpecies();
+	removeSpecies(std::vector<Species_Base*>{spp});
+}
+
+
+/// @brief   Remove the given species from the solver, and rebuild the state vector for the remaining ones
+/// @details The solver does not own species, so this does not free their memory. If they were created with `new`, the user must delete them. 
+///          Remove species before deleting them: rebuilding the state reads all species that are still in the solver, so none of these may 
+///          have been deleted. To remove several species, pass them all in one call. 
+/// @note    1. Call this only between calls to step_to(), and not from within it (e.g. from computeEnv() or the afterStep function), because it resizes the state vector.
+///          2. The environment still includes the removed species until the next step. To use it before that, call updateEnv().
+void Solver::removeSpecies(const std::vector<Species_Base*>& spps){
+	bool removed = false;
+	for (auto spp : spps){ // spp must not be dereferenced here, because user code may have already deleted it
+		auto it = std::find(species_vec.begin(), species_vec.end(), spp);
+		if (it != species_vec.end()){
+			std::cout << "Removing species: " << spp << "\n";
+			species_vec.erase(it);
+			removed = true;
+		}
+		else{
+			std::cout << "Species " << spp << " not found in the solver.\n";
+		}
 	}
-	else{
-		std::cout << "Species " << spp << " not found in the solver.\n";
-	}
+	if (!removed) return;
+
+	resizeStateFromSpecies();
+	copyCohortsToState();
 }
 
 

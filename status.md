@@ -1,7 +1,7 @@
 # libpspm: inspection status
 
 Inspected 2026-12-30, branch `feature/discrete_state`, commit `b55ae9f`.
-Updated the same day with the fixes to D1, D2, D4, D6, D7, D8, D10 and D11 (commit `3787279`), and D12, D15 and T5 (not committed yet).
+Updated the same day with the fixes to D1, D2, D4, D6, D7, D8, D10 and D11 (commit `3787279`), D12, D15 and T5 (commit `ae3553c`), and S2 (not committed yet).
 The cod model has its own log in [demo/cod_model/status.md](demo/cod_model/status.md).
 
 **Scope.** All of `src/` and `include/` was read, except the internals of `lsoda.*`, which were only skimmed. `tests/`, the
@@ -27,7 +27,7 @@ Descriptions of fixed issues show the state before the fix.
 | Category | Meaning | High | Medium | Low |
 |---|---|---|---|---|
 | Numerical | Comes from time stepping or floating-point computation | - | D5, S12 | S14, S20, S21 |
-| Feature | Specific to one feature or solver, including coding mistakes there | S1, S2, S3, S4, S5 | ~~D7~~, ~~D8~~, S7, S8, S9, S10, S11 | D13, D14, S14, S15, S16, S21, S22 |
+| Feature | Specific to one feature or solver, including coding mistakes there | S1, ~~S2~~, S3, S4, S5 | ~~D7~~, ~~D8~~, S7, S8, S9, S10, S11 | D13, D14, S14, S15, S16, S21, S22 |
 | Conceptual | The code misinterprets a quantity or process, or rests on a wrong assumption | ~~D1~~, ~~D2~~, S1, S4 | ~~D4~~, D16, S11 | ~~D10~~, ~~D12~~ |
 | Math | A formula or numerical scheme is wrong | ~~D2~~ | S7, S8, S9 | S18, S22 |
 | Design | Structure, interface, missing checks, or tests and build | D3, ~~D15~~ | ~~D6~~, ~~D8~~, D9, S6, S13, T1, T2, ~~T5~~ | ~~D11~~, S15, S17, S19, S20, T3, T4 |
@@ -47,7 +47,7 @@ same time, and saving the schedule.
 | D1 | **Boundary cohort is split using the wrong size.** It stores π0 = N0 (x - xb), but the split treats this as a size. Population mean size went from 0.76 to 32.6 in a test. Details below. | High | Conceptual | Done: the boundary cohort is skipped, with a TODO in the code. What remains is D16. [species.tpp:534](src/species.tpp#L534) | Measured | **Fixed** |
 | D2 | **Scaling P by dt is wrong unless dt = 1.** `I + (P - I) dt` is a first-order approximation. Long intervals give negative densities. Details below. | High | Math, Conceptual | Done: P is the probability per unit time (annual), and the solver uses P^dt. See "Meaning of P" below. [species.tpp:575](src/species.tpp#L575), [transition_matrix.cpp](src/transition_matrix.cpp) | Measured | **Fixed** |
 | D3 | **Cohorts multiply and are never merged.** `mergeCohorts_EBT` is empty. Numbers double at each reversible transition. Details below. [species.tpp:554](src/species.tpp#L554), [ebt.cpp:120](src/ebt.cpp#L120) | High | Design | After a transition, merge cohorts with the same category and (nearly) the same size. Keep total density, and density-weighted size and accumulators. | Measured | Pending (low priority: results are not affected) |
-| D4 | **First transition is scaled by the delay.** With p = 0.6 per year, it moves 0 for delay 0, 0.15 for delay 0.25, and 1.05 for delay 1.75. A yearly event cannot be placed at another time of year. | Medium | Conceptual | Done: the first interval is the delay, counted from t0, because the initial state gives the categories at t0. The probabilities are P^delay, which stays valid for any delay (D2). Delay 0 therefore moves nothing. [solver.cpp:245](src/solver.cpp#L245) | Measured | **Fixed** |
+| D4 | **First transition is scaled by the delay.** With p = 0.6 per year, it moves 0 for delay 0, 0.15 for delay 0.25, and 1.05 for delay 1.75. A yearly event cannot be placed at another time of year. | Medium | Conceptual | Done: the first interval is the delay, counted from t0, because the initial state gives the categories at t0. The probabilities are P^delay, which stays valid for any delay (D2). Delay 0 therefore moves nothing. [solver.cpp:263](src/solver.cpp#L263) | Measured | **Fixed** |
 | D5 | **Event times drift, and events run late.** Times are advanced by repeated addition, and the tolerance is checked only on entry to `step_to`. One `step_to(4)` with events every 0.1 ran 39 transitions and 39 insertions, not 40. Also affects EBT without discrete states, and can trigger D16 (before the fixes, D1). [solver.tpp:36](src/solver.tpp#L36), [solver.tpp:65](src/solver.tpp#L65) | Medium | Numerical | Compute event times as t0 + k dt. Compare times with the tolerance inside the loop. Treat events within it as simultaneous, with insertion first. | Measured | Pending (skipped for now) |
 | D6 | **Transitions use an outdated environment and outdated precomputed values.** Both lagged by one solver step. Matters only if the matrix depends on them. | Medium | Design | Done: the environment is updated and a precompute is triggered before each transition, and the matrix call checks `need_precompute`. [ebt.cpp:148](src/ebt.cpp#L148), [cohort.h:108](include/cohort.h#L108) | Measured | **Fixed** |
 | D7 | **`init_category` is never called.** All initial cohorts and newborns start in category 0. Blocks the ogive start in the cod model. | Medium | Feature | Done: `init_category` now returns the fraction of the initial population in each category, and initial cohorts are split accordingly. The transition matrix is not used. Newborns start in the category of the prototype individual. See "Starting categories" below. [species.tpp:584](src/species.tpp#L584), [individual_base.h:63](include/individual_base.h#L63) | Measured | **Fixed** |
@@ -118,11 +118,11 @@ At interval 2, total density also grew from 4 to 4.96, because cohorts with nega
 | ID | Issue | Severity | Category | Possible fixes | Evidence | Status |
 |---|---|---|---|---|---|---|
 | S1 | **`getDensitySpecies1D` gives negative density for the largest individuals (EBT, IEBT).** It assumes the first cohort is the largest, but initial cohorts are in ascending order. For a uniform density of 1, the largest class gave -0.12. ABM uses the same line. [state_distribution.cpp:44](src/state_distribution.cpp#L44) | High | Conceptual, Feature | Use `Species::get_maxSize`, which checks every cohort. For EBT and IEBT, realize the boundary cohort first, or skip it. | Measured | Pending |
-| S2 | **`removeSpecies` corrupts the remaining species.** The state vector is shortened but not refilled. The integral of size in the remaining species went from 32 to 8 (EBT, IEBT). [solver.cpp:197](src/solver.cpp#L197) | High | Feature | Call `copyCohortsToState()` after resizing. | Measured | Pending |
+| S2 | **`removeSpecies` corrupted the remaining species.** The state vector was shortened but not refilled. The integral of size in the remaining species went from 32 to 8 (EBT, IEBT). | High | Feature | Done: the state is rebuilt from the remaining cohorts. Several species can be removed in one call, `removeSpecies({a, b})`. The solver does not free memory: remove species first, then delete them, and only between calls to `step_to`. Tested in `tests/remove_species.cpp`. [solver.cpp:209](src/solver.cpp#L209) | Measured | **Fixed** |
 | S3 | **Restoring FMU and IFMU gives wrong integrals.** Grid dimensions are not saved, so cell widths are taken as 1. Birth output was 5 times too high. [species.tpp:744](src/species.tpp#L744) | High | Feature | Save `dim_centres`, `dim_edges` and `n_grid_*`, or recompute them from `x` on restore. | Measured | Pending |
 | S4 | **Boundary cohort accumulators are wrong in explicit EBT.** Rates use π0 as the size (as in D1). One that should be 0.25 reached 167. IEBT is right. [ebt.cpp:68](src/ebt.cpp#L68) | High | Conceptual, Feature | Realize the boundary cohort before `accumulatorRates` and restore it after, as IEBT does. | Measured | Pending |
 | S5 | **LSODA has a pointer error.** `ncf++` moves the pointer instead of counting the failure, so the failure limit never applies and memory outside the variable is read. [lsoda.cpp:534](src/lsoda.cpp#L534) | High | Feature | Write `(*ncf)++`. | Measured | Pending |
-| S6 | **Nested integrals corrupt the EBT boundary cohort.** π0 is backed up in one solver variable, which the inner integral overwrites. Mean newborn size was 0.01, not 0.5. The demos checked do not do this. [solver.cpp:574](src/solver.cpp#L574) | Medium | Design | Keep the backup in a local variable, and skip realizing if already realized. | Measured | Pending |
+| S6 | **Nested integrals corrupt the EBT boundary cohort.** π0 is backed up in one solver variable, which the inner integral overwrites. Mean newborn size was 0.01, not 0.5. The demos checked do not do this. [solver.cpp:592](src/solver.cpp#L592) | Medium | Design | Keep the backup in a local variable, and skip realizing if already realized. | Measured | Pending |
 | S7 | **CM integral above a size larger than every individual is negative** (-2, not 0). [size_integrals.tpp:90](src/size_integrals.tpp#L90) | Medium | Math, Feature | Return 0 if the lower limit is above the largest cohort. | Measured | Pending |
 | S8 | **IFMU loses individuals where growth changes sign.** 4% were lost by t = 0.5 with no deaths. A comment says growth must be non-negative, but nothing checks it. [ifmu.cpp:14](src/ifmu.cpp#L14) | Medium | Math, Feature | Build the matrix from fluxes at cell edges, so that what leaves one cell enters the next. Or throw for negative growth. | Measured | Pending |
 | S9 | **Zero growth at birth size breaks CM, ICM and FMU.** Boundary density is births / growth. CM and ICM gave 5e19 individuals, and FMU lost the birth. Seasonal growth needs EBT, IEBT or IFMU. [cm.cpp:33](src/cm.cpp#L33), [fmu.cpp:76](src/fmu.cpp#L76) | Medium | Math, Feature | FMU: add the birth flux directly to the first cell. CM, ICM: throw, since the method needs positive growth at birth. | Measured | Pending |
@@ -150,7 +150,7 @@ At interval 2, total density also grew from 4 to 4.96, because cohorts with nega
 | T4 | **Outdated files.** 11 of 29 programs in the Daphnia, RED, RED_model_nD and cod folders do not compile (both `ifmu2_equil.cpp` and nine in `RED_model_nD`), mostly because `Solver::resetState` is gone. The README and vignettes describe the old model functions. | Low | Design | Replace `resetState` with `initialize`, or remove the files. Update the docs and add discrete states. | Measured | Pending |
 | T5 | **The Plant demos did not compile.** `plant::Plant::q()` clashed with `IndividualBase::q`, the category. | Medium | Design | Done: renamed to `q_leaf()` in the demo. The 9 main demos whose code is up to date compile and run (10 years). `plant_ifmu2_1spp.cpp` and the six programs in `other_tests` still do not compile, because they use old interfaces or missing headers (as in T4). [plant.h:267](demo/Plant_model/include/plant.h#L267) | Measured | **Fixed** |
 
-**Test run with the fixes:** 42 of 42 compile and 41 pass. `ifmu2_equil` "fails" only because its checks are commented out and it always returns 1.
+**Test run with the fixes:** 43 of 43 compile and 42 pass. `ifmu2_equil` "fails" only because its checks are commented out and it always returns 1.
 Before the fixes, AddressSanitizer and UndefinedBehaviorSanitizer
 found only S5. With the fixes, only the new transition test was run with them, and it is clean.
 
@@ -169,6 +169,6 @@ The maturation matrix is nonzero only in the first quarter of the year, so the m
 1. T1: make `make check` fail properly.
 2. D16 with D5: transitions that do not coincide with insertions.
 3. D9 and D13.
-4. One- or few-line fixes: S1, S2, S5, S7, S13.
+4. One- or few-line fixes: S1, S5, S7, S13.
 5. S3, S4, S6.
 6. The rest as needed. D3 (merging) is low priority.
