@@ -54,16 +54,24 @@ class IndividualBase{
 		return it;
 	} 
 
-	// Function related to discrete states
-	virtual size_t init_category(double t, void * _env){
-		return 0;
+	// Functions related to discrete states
+
+	// Fraction of the initial population (at t0) in each category, at the size of this cohort. Must have one element per category, and sum to 1.
+	// Initial cohorts are split into one cohort per category accordingly (init_density gives the density summed over categories). 
+	// By default, all are in the category of the prototype individual from which the species is constructed.
+	// This is not used for newborns. They always start in the category of the prototype individual.
+	virtual std::vector<double> init_category(double t, void * _env){
+		std::vector<double> fractions(n_cat, 0.0);
+		fractions[q] = 1;
+		return fractions;
 	}
 
 	virtual void set_category(size_t _q){
 	}
 
-	// P[i][j] = transition i -> j per unit time. The solver scales it to the interval dt since the 
-	// last transition, as I + (P-I)*dt, so models should not account for dt here.
+	// P[i][j] = probability of going from category i to j over one unit of time (e.g. annual probability, if time is in years).
+	// The solver converts it to the interval dt since the last transition, as P^dt (see transition_matrix.h), so models should  
+	// not account for dt here. For fractional dt, not every P can be converted. If P cannot, the solver throws an error.
 	virtual std::vector<std::vector<double>> get_transition_matrix(double t, void * _env){
 		std::vector<std::vector<double>> matrix(n_cat, std::vector<double>(n_cat, 0.0));
 		for (size_t i = 0; i < n_cat; ++i) matrix[i][i] = 1.0;

@@ -168,8 +168,12 @@ class PSPMFish : public IndividualBase<DIM, CAT>, public Fish{
 
 	double birthRate(double t, void * _env);
 
-	size_t init_category(double t, void * _env){
-		return 0;
+	// Fractions {immature, mature} of initial cohorts, from the maturity ogive. This is the same as MAT[1,]<-mat in the R model.
+	// Newborns start in the category of the prototype fish (q = 0, immature).
+	std::vector<double> init_category(double t, void * _env){
+		int a = lround(age);
+		double mature = (a <= par.amax)? par.ma[a] : 1;
+		return {1-mature, mature};
 	}
 
 	void set_category(size_t _q){

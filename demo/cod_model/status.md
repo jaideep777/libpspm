@@ -14,11 +14,12 @@ with the two `analysis_codmodel*.R` scripts, and are now built as a demo, so `ma
 
 ## Summary
 
-- Without fishing, the continuous model now matches the R model (v8-fixed, zero initial maturity) to about
+- Without fishing, the continuous model now matches the R model (v8-fixed) to about
   1e-13 in N, maturity, SSB, TSB and recruits, for 100 years and both initial conditions.
 - With fishing, it matches to better than 1e-12 in SSB, TSB, yield, recruits and numbers, for h = 0 to 0.95 and 250 years.
 - Fixed so far: 4, 6, 7, 8, A, B, D, F, I.
-- Still to do: ogive start (3), and C, E, G, H.
+- Fixed: 3 (ogive start). The ogive line `MAT[1,]<-mat` in the R script is now enabled (not committed yet), so both models start the same way.
+- Still to do: C, E, G, H.
 
 ## Handoff issues
 
@@ -26,7 +27,7 @@ with the two `analysis_codmodel*.R` scripts, and are now built as a demo, so `ma
 |---|---|---|---|
 | 1 | Window order | Done | Maturation, spawning, mortality, growth. |
 | 2 | Age cap at all times | Done, with a limit | `mortalityRate` returns 1e20 for age > 30 in every window. At dt = 1/4 growth is a single step, so age-31 fish are still present at integer t (SSB 5.6% too high in output). Fine at dt = 1/12. |
-| 3 | Initial condition | Partly done | Cohorts are at ages 1..30 with bin width 1, so numbers are right; age-1-only is available via `_IC_AGE1_ONLY_`. All fish start immature, which matches v8-fixed as committed (`MAT[1,]` = 0) but not v7. See the decision below. |
+| 3 | Initial condition | **Fixed** | Cohorts are at ages 1..30 with bin width 1, so numbers are right; age-1-only is available via `_IC_AGE1_ONLY_`. Fish start at the maturity ogive, through `init_category`. With `MAT[1,]<-mat` enabled in v8-fixed, SSB, TSB, R and Y agree to 6e-13 at all 250 steps for h = 0, 0.2 and 0.5. The measurements below were made before this, with all fish starting immature in both models. |
 | 4 | Fishing and catch | **Fixed** | See below. |
 | 5 | Maturation applied once per year | Done | Solver now has a transition schedule (`ebt_state_transition_dts`, `ebt_state_transition_delay`); the driver sets both to 1 year. |
 | 6 | `int(age)` flooring | **Fixed** | `maturation_rate` and `naturalMortalityRate` use `lround(age)`. |
@@ -120,11 +121,4 @@ Not tested: the deSolve model, and an ogive start in C++.
 
 1. C, H: one-line changes.
 2. G: turn the R comparison into a pass/fail check, so later changes are guarded.
-3. 3: ogive start, then compare with v7.
-4. E.
-
-## Decision needed
-
-**Initial maturity**: should the reference start be the ogive (matches v7) or zero (current v8-fixed)?
-The first transition is applied at t = 1, not t = 0, so an ogive start here needs a mature fraction of
-ω(a), not the ω(a-1) given in the handoff.
+3. E.

@@ -17,7 +17,7 @@ names(matrate) = names(mat)
 # initialisation of other data structures
 N<-matrix(0,nrow=years+1,ncol=ages)	# numbers at age
 MAT<-matrix(0,nrow=years+1,ncol=ages)	# maturity at age (fraction mature, start of year)
-# MAT[1,]<-mat	# FIX: initial cohorts start at the ogive
+MAT[1,]<-mat	# FIX: initial cohorts start at the ogive
 N[1,1]<- N.ini
 if (!IC_AGE1_ONLY){
     for(i in 2:ages) N[1,i]<-N.ini/i 	# numbers at age, year 1 # JAI: commented to match with IBM

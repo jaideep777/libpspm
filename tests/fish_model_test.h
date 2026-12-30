@@ -34,8 +34,8 @@ class Fish : public IndividualBase<DIM, CAT>{
 		return 0.5;
 	}
 
-	size_t init_category(double t, void * _env){
-		return 0;
+	std::vector<double> init_category(double t, void * _env){
+		return {1, 0};
 	}
 
 	void set_category(size_t _q){

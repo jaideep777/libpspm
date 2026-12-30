@@ -146,8 +146,12 @@ void Solver::mergeCohorts_EBT(){
 // }
 
 void Solver::splitCohortsByStateTransition_EBT(double dt) {
+	// Transition probabilities can depend on env and on precomputed variables, so bring both up to date. This also triggers a precompute.
+	// TODO: Check if this update is really needed
+	updateEnv(current_time, state.begin(), rates.begin());
+
 	for (auto spp : species_vec){
-		spp->splitCohortsByStateTransition(current_time, dt, env);
+		if (spp->icat_size > 1) spp->splitCohortsByStateTransition(current_time, dt, env);
 	}
 
 	resizeStateFromSpecies();

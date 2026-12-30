@@ -2,9 +2,12 @@
 #include <algorithm>
 #include <numeric>
 #include <iomanip>
+#include <cmath>
+#include <stdexcept>
 
 #include "io_utils.h"
 #include "fof.h"
+#include "transition_matrix.h"
 
 // *************** Species_Base   ***************  
 
@@ -179,7 +182,7 @@ void Species<Model>::setX(int i, std::vector<double> _x){
 
 template <class Model>
 inline void Species<Model>::setC(int i, int _q){
-	cohorts[i].q = _q;
+	cohorts[i].set_category(_q);
 }
 
 template <class Model>
@@ -510,70 +513,82 @@ void Species<Model>::addCohort(T bc){
 }
 
 
-inline std::vector<double> split_density(double u, int q, const std::vector<std::vector<double>>& P){
-	const int n_cat = P.size();
-	std::vector<double> u_new(n_cat);
-
-	for (int i = 0; i < n_cat; ++i) {
-		u_new[i] = u * P[q][i];
-	}
-
-	return u_new;
+inline void check_category_fractions(const std::vector<double>& f, size_t n_cat){
+	if (f.size() != n_cat) throw std::runtime_error("init_category() must return one fraction per category");
+	for (double fq : f) if (!(fq >= 0)) throw std::runtime_error("init_category() must return non-negative fractions");
+	if (!(std::fabs(std::accumulate(f.begin(), f.end(), 0.0) - 1) < 1e-6)) throw std::runtime_error("init_category() must return fractions that sum to 1");
 }
 
 
-/// P has the format, where transition rates are per unit time
-///             to
-///   	        0    1
-///   From 0 [ 0.8, 0.2 ],
-///        1 [ 0.0, 1.0 ]
-///   
+/// @brief  Split each internal cohort into one cohort per category
+/// @param t          current time
+/// @param fractions  function of the cohort index i, giving the fraction of cohort i that goes to each category
+/// TODO: The boundary cohort (index J-1) is skipped, because it stores (pi0, N0) instead of (x, u). So if a transition occurs between two 
+///       cohort insertions, newborns in the boundary cohort miss it, and this is not made up for later. To include them, there must be one 
+///       boundary cohort per category, or the cohort must be realized and inserted before the transition. 
 template <class Model>
-void Species<Model>::splitCohortsByStateTransition(double t, double dt, void * env) {
+template <class Func>
+void Species<Model>::splitCohorts(double t, Func fractions){
 
 	std::vector<Cohort<Model>> new_cohorts;
 
-	for (int i = 0; i < J; ++i){
-		int q = getC(i);
-		auto Q = cohorts[i].get_transition_matrix(t, env); // Get the transition matrix for the current time and dt
-		for (int k=0; k<Q.size(); ++k) Q[k][k] -= 1;  // Get intensity matrix (Q = P - I)
-		for (int l=0; l<Q.size(); ++l){
-			for (int m=0; m<Q[l].size(); ++m){
-				Q[l][m] *= dt;  // Scale by dt --> Q*dt
-			}
-		}
-		for (int k=0; k<Q.size(); ++k) Q[k][k] += 1;  // convert to transition probabilities (I + Q*dt)
+	for (int i = 0; i < J-1; ++i){
+		const int q = getC(i);
+		const double u = getU(i);
+		const std::vector<double> f = fractions(i);
 
-		if(debug) for (auto& qq : Q) std::cout << qq << '\n';
-
-		std::vector<double> newU = split_density(getU(i), q, Q);
-
-		if (debug) std::cout << "newU = " << newU << "\n";
-		if (debug) std::cout << "Cohort " << i << " (q=" << q << ", u=" << getU(i) << ", x=" << getX(i) << ") split into: ";
-		cohorts[i].u = newU[q]; // Update the original cohort's density
+		if (debug) std::cout << "Cohort " << i << " (q=" << q << ", u=" << u << ", x=" << getX(i) << ") split into: ";
+		cohorts[i].u = u * f[q]; // Update the original cohort's density
 		if (debug) std::cout << "(q=" << q << ", u=" << cohorts[i].u << ", x = " << cohorts[i].x << ") + ";
 		for (size_t j = 0; j < icat_size; ++j){
-			if (newU[j] > 0 && j != q) {
+			if (u * f[j] > 0 && j != q) {
 				Cohort<Model> newCohort = cohorts[i];
 				newCohort.birth_time = t;   // Set the birth time for the new cohort
 				newCohort.set_category(j);  // Set the category for the new cohort
-				newCohort.u = newU[j];      // Set the density for the new cohort
+				newCohort.u = u * f[j];     // Set the density for the new cohort
 				new_cohorts.push_back(newCohort);
 				if (debug) std::cout << "(q=" << j << ", u=" << newCohort.u << ", x = " << newCohort.x << ") + ";
 			}
 		}
 		if (debug) std::cout << "\n";
-
-		// std::cout << "Final Matrix:" << std::endl;
-		// for (const auto& value : newU) {
-		// 	std::cout << value << " ";
-		// }
-		// std::cout << std::endl;
-
 	}
 
 	cohorts.insert(prev(cohorts.end()), new_cohorts.begin(), new_cohorts.end());  // Insert before the last cohort, which is the boundary cohort
 	J += new_cohorts.size();
+
+	triggerPreCompute(); // population structure has changed, so next rate calc will need precompute
+}
+
+
+/// @brief    Move cohorts between categories, using the model's transition matrix
+/// @param t  current time
+/// @param dt time since the previous transition
+/// @details  The model specifies the transition probabilities P per unit time (e.g. per year), in this format:
+///             to
+///   	        0    1
+///   From 0 [ 0.8, 0.2 ],
+///        1 [ 0.0, 1.0 ]
+/// Probabilities over the interval are P^dt. Cohorts born after the previous transition have been exposed only since their birth, 
+/// so the time since birth is used for them. birth_time is when the cohort started collecting newborns, so this is the age of its oldest members.
+template <class Model>
+void Species<Model>::splitCohortsByStateTransition(double t, double dt, void * env) {
+	splitCohorts(t, [&](int i){
+		double dt_cohort = std::max(0.0, std::min(dt, t - cohorts[i].birth_time));
+		auto P = transition_matrix_power(cohorts[i].get_transition_matrix(t, env), dt_cohort);
+		if (debug) for (auto& pp : P) std::cout << pp << '\n';
+		return P[getC(i)];
+	});
+}
+
+
+/// @brief  Distribute initial cohorts over categories, using the starting fractions given by the model's init_category()
+template <class Model>
+void Species<Model>::splitCohortsByInitCategory(double t, void * env) {
+	splitCohorts(t, [&](int i){
+		std::vector<double> f = cohorts[i].init_category(t, env);
+		check_category_fractions(f, icat_size);
+		return f;
+	});
 }
 
 

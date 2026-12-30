@@ -55,7 +55,7 @@ void Solver::step_to(double tstop, AfterStepFunc &afterStep_user){
 
 			if (tnext >= t_next_discrete_transition){
 				if (step_debug) std::cout << std::setprecision(12) << "executing discrete state transition (" << current_time << ")\n";
-				// The transition matrix is scaled by the time elapsed since the previous transition (or since t0 for the first one).
+				// Transition probabilities depend on the time elapsed since the previous transition (or since t0 for the first one).
 				// Use the scheduled times rather than current_time to avoid floating point drift.
 				double dt_transition = t_next_discrete_transition - t_last_discrete_transition;
 				splitCohortsByStateTransition_EBT(dt_transition);

@@ -60,6 +60,11 @@ void Solver::addSpecies(std::vector<std::vector<double>> xbreaks, Species_Base* 
 		if (s->istate_size > 1) throw std::runtime_error("The FMU solver currently only supports 1D state variables.");
 	}
 
+	// Discrete state transitions are only implemented in the EBT solvers
+	if (s->icat_size > 1 && method != SOLVER_EBT && method != SOLVER_IEBT){
+		throw std::runtime_error("Species with more than one category (discrete state) are only supported by the EBT and IEBT solvers");
+	}
+
 	// TODO: Should we check that all coordinates are sorted ascending?
 	s->clear_vectors();
 
@@ -233,9 +238,15 @@ void Solver::initialize(double t0){
 	// }
 	current_time = t0;
 	t_next_cohort_insertion = t0 + control.cohort_insertion_dt;
+	// The initial state gives the categories at t0, so the first transition covers the time since t0, i.e. the delay
+	if (control.ebt_state_transition_dts.empty()) throw std::runtime_error("ebt_state_transition_dts must have at least one element");
 	t_next_discrete_transition = t0 + control.ebt_state_transition_delay;
 	t_last_discrete_transition = t0;
 	i_next_discrete_transition = 0;
+	// Cohorts were created before t0 was known, so set their birth times now. t0 can be negative
+	for (auto s : species_vec){
+		for (int i=0; i<s->J; ++i) s->set_birthTime(i, t0);
+	}
 	odeStepper.reset(t0, control.ode_eps, control.ode_eps); // = RKCK45<vector<double>> (0, control.ode_eps, control.ode_initial_step_size);  // this is a cheap operation, but this will empty the internal containers, which will then be (automatically) resized at next 1st ODE step. Maybe add a reset function to the ODE stepper? 
 }
 
@@ -410,6 +421,9 @@ void Solver::initializeSpecies(Species_Base * s){
 			// set pi0, N0 as x, u for the last cohort. This scheme allows using this last cohort with xb+pi0 in integrals etc 
 			s->setX(s->J-1, vector<double>(s->istate_size, 0)); 
 			s->setU(s->J-1, 0); 		
+
+			// distribute internal cohorts over categories. The pi0-cohort keeps the category of the boundary cohort
+			if (s->icat_size > 1) s->splitCohortsByInitCategory(current_time, env);
 		}
 
 		// We will sample the initial density function by gridding it

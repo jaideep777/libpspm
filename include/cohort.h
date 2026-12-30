@@ -99,6 +99,18 @@ class Cohort : public Ind {
 	}
 	
 
+	std::vector<double> init_category(double t, void * _env){
+		if (need_precompute) preCompute(t,_env);
+		return Ind::init_category(t,_env);
+	}
+
+
+	std::vector<std::vector<double>> get_transition_matrix(double t, void * _env){
+		if (need_precompute) preCompute(t,_env);
+		return Ind::get_transition_matrix(t,_env);
+	}
+	
+
 	void save(std::ostream &fout, int n_extra_vars){
 		// Save/restore individual first (for metadata)
 		Ind::save(fout);

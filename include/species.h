@@ -111,6 +111,7 @@ class Species_Base{
 	template<class T> void addCohort(T bc);
 
 	virtual void splitCohortsByStateTransition(double t, double dt, void * env) = 0;
+	virtual void splitCohortsByInitCategory(double t, void * env) = 0;
 
 	virtual void markCohortForRemoval(int i) = 0;
 	virtual void markDensestCohort() = 0;
@@ -209,6 +210,11 @@ class Species : public Species_Base{
 	template<class T> void addCohort(T bc);
 	
 	void splitCohortsByStateTransition(double t, double dt, void * env);
+	void splitCohortsByInitCategory(double t, void * env);
+
+	/// Split each internal cohort into one cohort per category. fractions(i) gives the fraction of cohort i that goes to each category.
+	template <class Func>
+	void splitCohorts(double t, Func fractions);
 
 	void markCohortForRemoval(int i);
 	// JJ Note: A sorting-independent way to implement the following would be to use FoF algo. 

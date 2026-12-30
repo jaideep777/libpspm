@@ -80,7 +80,7 @@ class Solver{
 		bool sync_cohort_insertion = false;
 		bool cm_use_log_densities = true;
 		std::vector<double> ebt_state_transition_dts = {1e20};
-		double ebt_state_transition_delay = 1e20;
+		double ebt_state_transition_delay = 1e20; // time from t0 to the first transition. This is also the interval dt of the first transition
 	} control;
 	
 
