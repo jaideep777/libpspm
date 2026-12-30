@@ -137,7 +137,7 @@ class Cohort : public Ind {
 		int _q;
 		fin >> _x >> _q >> u;
 		set_size(_x);
-		Ind::set_category(_q);
+		set_category(_q); // Cohort's version, which also sets Ind::q (Ind::set_category() is not guaranteed to)
 
 		std::vector<double> cumm_vars(n_extra_vars);
 		fin >> cumm_vars;

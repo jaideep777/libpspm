@@ -71,9 +71,9 @@ simulate<-function(h.prop,LF50,display=FALSE){
 			D.sea.demand<-d.sea*E				# corresponding employment demand
 			D.eff<-d.max*D.sea.demand/(d.max+D.sea.demand)	# effective man hours
 			E.real<-D.eff/d.sea					# realized effort (~vessel days)
-			F.real<-ifelse(b==1,q*E.real,optimize(f=simul,interval=c(0,F.max),parms=c(N.rel,E.real),tol=0.0001)$minimum)
-			F.ratio = F.real/F.max
+			# F.real<-ifelse(b==1,q*E.real,optimize(f=simul,interval=c(0,F.max),parms=c(N.rel,E.real),tol=0.0001)$minimum)
 			F.real=F.max  # JAI: Remove effort dynamics for testing
+			F.ratio = F.real/F.max
 			# population dynamics
 			F<-F.real/(1+exp(-SF*(L-LF50)))		# fishing mortality at age
 		}

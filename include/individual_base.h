@@ -62,7 +62,9 @@ class IndividualBase{
 	virtual void set_category(size_t _q){
 	}
 
-	virtual std::vector<std::vector<double>> get_transition_matrix(double t, double dt, void * _env){
+	// P[i][j] = transition i -> j per unit time. The solver scales it to the interval dt since the 
+	// last transition, as I + (P-I)*dt, so models should not account for dt here.
+	virtual std::vector<std::vector<double>> get_transition_matrix(double t, void * _env){
 		std::vector<std::vector<double>> matrix(n_cat, std::vector<double>(n_cat, 0.0));
 		for (size_t i = 0; i < n_cat; ++i) matrix[i][i] = 1.0;
 		return matrix;

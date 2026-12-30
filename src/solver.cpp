@@ -810,14 +810,18 @@ vector<double> Solver::u0_out(double t){
 
 // Change log
 // v3: add t_next_cohort_insertion
+// v4: add discrete transition schedule (t_next_discrete_transition, t_last_discrete_transition, i_next_discrete_transition)
 void Solver::save(std::ostream &fout){
-	fout << "Solver::v3\n";
+	fout << "Solver::v4\n";
 	int m = static_cast<int>(method);
 	fout << std::make_tuple(
 		  m
 		, n_statevars_system
 		, current_time
 		, t_next_cohort_insertion
+		, t_next_discrete_transition
+		, t_last_discrete_transition
+		, i_next_discrete_transition
 		, control.cm_use_log_densities
 		, N0);
 	fout << '\n';
@@ -834,12 +838,15 @@ void Solver::save(std::ostream &fout){
 
 void Solver::restore(std::istream &fin, vector<Species_Base*> spp_proto){
 	string s; fin >> s; // version number (discard)
-	assert(s == "Solver::v3");
+	assert(s == "Solver::v4");
 	int m;
 	fin >> m
 	    >> n_statevars_system
 		>> current_time
 		>> t_next_cohort_insertion
+		>> t_next_discrete_transition
+		>> t_last_discrete_transition
+		>> i_next_discrete_transition
 		>> control.cm_use_log_densities
 		>> N0;
 	fin >> pi0;

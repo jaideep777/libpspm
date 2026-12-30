@@ -42,4 +42,20 @@ tags
 
 demo/plant_fate
 
+# LaTeX auxiliary files
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.lof
+*.log
+*.lot
+*.nav
+*.snm
+*.synctex.gz
+*.toc
+*.vrb
+
 !git/hooks/commit-msg
+
