@@ -81,6 +81,7 @@ int main(){
 	Solver S(SOLVER_FMU, "rk45ck");
 	S.setEnvironment(&E);
 	S.addSpecies({25}, {0}, {1}, {false}, &spp, 0, -1);
+	S.initialize();
 
 	for (double t=0.05; t <= 8; t=t+0.05) {
 		S.step_to(t);

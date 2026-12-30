@@ -521,14 +521,13 @@ inline void check_category_fractions(const std::vector<double>& f, size_t n_cat)
 
 
 /// @brief  Split each internal cohort into one cohort per category
-/// @param t          current time
 /// @param fractions  function of the cohort index i, giving the fraction of cohort i that goes to each category
 /// TODO: The boundary cohort (index J-1) is skipped, because it stores (pi0, N0) instead of (x, u). So if a transition occurs between two 
 ///       cohort insertions, newborns in the boundary cohort miss it, and this is not made up for later. To include them, there must be one 
 ///       boundary cohort per category, or the cohort must be realized and inserted before the transition. 
 template <class Model>
 template <class Func>
-void Species<Model>::splitCohorts(double t, Func fractions){
+void Species<Model>::splitCohorts(Func fractions){
 
 	std::vector<Cohort<Model>> new_cohorts;
 
@@ -542,8 +541,7 @@ void Species<Model>::splitCohorts(double t, Func fractions){
 		if (debug) std::cout << "(q=" << q << ", u=" << cohorts[i].u << ", x = " << cohorts[i].x << ") + ";
 		for (size_t j = 0; j < icat_size; ++j){
 			if (u * f[j] > 0 && j != q) {
-				Cohort<Model> newCohort = cohorts[i];
-				newCohort.birth_time = t;   // Set the birth time for the new cohort
+				Cohort<Model> newCohort = cohorts[i];  // Copy of the original, so it keeps the original's birth time
 				newCohort.set_category(j);  // Set the category for the new cohort
 				newCohort.u = u * f[j];     // Set the density for the new cohort
 				new_cohorts.push_back(newCohort);
@@ -572,7 +570,7 @@ void Species<Model>::splitCohorts(double t, Func fractions){
 /// so the time since birth is used for them. birth_time is when the cohort started collecting newborns, so this is the age of its oldest members.
 template <class Model>
 void Species<Model>::splitCohortsByStateTransition(double t, double dt, void * env) {
-	splitCohorts(t, [&](int i){
+	splitCohorts([&](int i){
 		double dt_cohort = std::max(0.0, std::min(dt, t - cohorts[i].birth_time));
 		auto P = transition_matrix_power(cohorts[i].get_transition_matrix(t, env), dt_cohort);
 		if (debug) for (auto& pp : P) std::cout << pp << '\n';
@@ -584,7 +582,7 @@ void Species<Model>::splitCohortsByStateTransition(double t, double dt, void * e
 /// @brief  Distribute initial cohorts over categories, using the starting fractions given by the model's init_category()
 template <class Model>
 void Species<Model>::splitCohortsByInitCategory(double t, void * env) {
-	splitCohorts(t, [&](int i){
+	splitCohorts([&](int i){
 		std::vector<double> f = cohorts[i].init_category(t, env);
 		check_category_fractions(f, icat_size);
 		return f;

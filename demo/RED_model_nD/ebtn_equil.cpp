@@ -43,7 +43,7 @@ int main(){
 	
 	
 	// S.resetState();
-	// S.initialize();
+	S.initialize();
 
 	// S.printODEmethod();
 	// S.print();

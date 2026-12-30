@@ -24,6 +24,7 @@ int main(){
 	S.control.cohort_insertion_dt = 1;
 	S.setEnvironment(&E);
 	S.addSpecies({5}, {0}, {10}, {false}, &spp, 0, -1);
+	S.initialize();
 	S.print();
 
 	ofstream fout1;

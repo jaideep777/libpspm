@@ -23,6 +23,7 @@ int main(){
 	S.control.ode_ifmu_stepsize = 0.02;
 	S.setEnvironment(&E);
 	S.addSpecies({100, 100}, {0, 0}, {10,10}, {false, false}, &spp, 0, -1);
+	S.initialize();
 	S.print();
 
 	ofstream fout1;

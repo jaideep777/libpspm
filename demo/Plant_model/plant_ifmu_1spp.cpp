@@ -173,6 +173,7 @@ int main(int argc, char ** argv){
 	S.copyCohortsToState();	
 #endif
 
+	S.initialize();
 	S.print();
 
 	double tmax = 105.32;

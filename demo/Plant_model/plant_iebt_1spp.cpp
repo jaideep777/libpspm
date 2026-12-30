@@ -184,6 +184,7 @@ int main(int argc, char ** argv){
 	S.addSpecies({fmu_create_grid(p1.vars.height, 20)}, &s3, 4, ip_seed_rain);
 #endif	
 	
+	S.initialize();
 	S.print();
 	
 	double tmax = 105.32;

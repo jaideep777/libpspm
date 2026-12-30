@@ -26,6 +26,7 @@ int main(){
 	S.control.cm_remove_cohorts = true;
 	S.control.sync_cohort_insertion = true;
 	S.addSpecies({25}, {0}, {1}, {false}, &spp, 4, -1);
+	S.initialize();
 	S.print();
 	//for (auto s : S.state) cout << s << " "; cout << endl;
 

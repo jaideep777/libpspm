@@ -2,6 +2,7 @@
 #include <vector>
 #include <iostream>
 #include <cmath>
+#include <sstream>
 #include <functional>
 #include "solver.h"
 #include "individual_base.h"
@@ -154,6 +155,38 @@ int main(){
 		}
 	}
 
+	// --- initialize() is required, and restored runs do not need it ---
+	for (auto type : {SOLVER_FMU, SOLVER_IFMU, SOLVER_CM, SOLVER_ICM, SOLVER_ABM, SOLVER_EBT, SOLVER_IEBT}){
+		Species<Ind<1>> spp; TestEnv E; Solver S(type);
+		S.setEnvironment(&E);
+		S.addSpecies({4}, {0}, {10}, {false}, &spp, 0, -1);
+		check_throws("throws: step_to() without initialize(), solver " + to_string(type), [&]{ S.step_to(1); });
+		stringstream ss;
+		check_throws("throws: save() without initialize()", [&]{ S.save(ss); });
+		bool ok = true;
+		try{ S.initialize(); S.step_to(0.1); } catch(...){ ok = false; }
+		check("runs after initialize()", ok);
+	}
+	for (auto type : {SOLVER_IEBT, SOLVER_EBT}){
+		births = 0.1; growth = 1;
+		Sim a({1}, 0.75, 0.5, 0, type), b({1}, 0.75, 0.5, 0, type);
+		a.S.step_to(2); b.S.step_to(2);
+
+		// restoring must not reset the schedule
+		stringstream ss;
+		ss.precision(17);
+		b.S.save(ss);
+		Species<Model> spp; TestEnv E; Solver S(type);
+		S.control = b.S.control;
+		S.setEnvironment(&E);
+		S.restore(ss, {&spp});
+		a.S.step_to(4); S.step_to(4);
+		double d = (a.S.state.size() == S.state.size())? 0 : 1e20;
+		for (int i=0; i<a.S.state.size() && d < 1; ++i) d = max(d, fabs(a.S.state[i]-S.state[i]));
+		check_near("restored run continues with the saved schedule", d, 0, 1e-5);
+		births = 0; growth = 0;
+	}
+
 	// --- starting categories ---
 	{
 		Sim s({1}, 1);
@@ -228,8 +261,18 @@ int main(){
 			u0 = s.spp.getU(4+k);
 			u  = u0 + s.spp.getU(8+4+k);
 			check_near("newborn cohort " + to_string(k) + " exposed since birth", u0/u, pow(0.4, 1-0.25*k));
+			check_near("both parts keep the birth time", max(fabs(s.spp.getCohort(4+k).birth_time - 0.25*k), fabs(s.spp.getCohort(8+4+k).birth_time - 0.25*k)), 0);
 		}
 		births = 0;
+	}
+	{
+		Sim s({1}, 1, 1e20, -3);
+		p10 = 0.2; // reversible, so that cohorts are split repeatedly
+		s.S.step_to(-0.5);
+		bool ok = s.spp.xsize()-1 == 16; // 4 cohorts, split at -2 and -1
+		for (int i=0; i<s.spp.xsize()-1; ++i) ok = ok && s.spp.getCohort(i).birth_time == -3;
+		check("birth time is kept through repeated transitions", ok);
+		p10 = 0;
 	}
 
 	// --- environment and precomputed variables are up to date ---

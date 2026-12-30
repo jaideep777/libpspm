@@ -214,7 +214,7 @@ class Species : public Species_Base{
 
 	/// Split each internal cohort into one cohort per category. fractions(i) gives the fraction of cohort i that goes to each category.
 	template <class Func>
-	void splitCohorts(double t, Func fractions);
+	void splitCohorts(Func fractions);
 
 	void markCohortForRemoval(int i);
 	// JJ Note: A sorting-independent way to implement the following would be to use FoF algo. 

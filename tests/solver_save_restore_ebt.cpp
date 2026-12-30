@@ -29,6 +29,7 @@ int main(){
 		//S.control.ode_rk4_stepsize = 0.01;
 		S.setEnvironment(&E);
 		S.addSpecies({25}, {0}, {1}, {false}, &spp, 4, -1);
+		S.initialize();
 		S.print();
 		S.print();
 		

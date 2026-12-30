@@ -85,6 +85,7 @@ class Solver{
 	
 
 	private:
+	bool initialized = false; // has initialize() been called (or the solver been restored)?
 	std::vector<double> pi0;
 	double N0;
 	double t_next_cohort_insertion = 0;
@@ -114,7 +115,7 @@ class Solver{
 	void setEnvironment(EnvironmentBase * _env);
 
 	// void resetState(double t0 = 0);
-	void initialize(double t0 = 0);
+	void initialize(double t0 = 0); // set the start time and event schedules. Must be called after adding species, and before step_to()
 	void resizeStateFromSpecies();
 
 	void initializeSpecies(Species_Base * s);

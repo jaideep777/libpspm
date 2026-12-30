@@ -18,7 +18,7 @@ with the two `analysis_codmodel*.R` scripts, and are now built as a demo, so `ma
   1e-13 in N, maturity, SSB, TSB and recruits, for 100 years and both initial conditions.
 - With fishing, it matches to better than 1e-12 in SSB, TSB, yield, recruits and numbers, for h = 0 to 0.95 and 250 years.
 - Fixed so far: 4, 6, 7, 8, A, B, D, F, I.
-- Fixed: 3 (ogive start). The ogive line `MAT[1,]<-mat` in the R script is now enabled (not committed yet), so both models start the same way.
+- Fixed: 3 (ogive start). The ogive line `MAT[1,]<-mat` in the R script is now enabled, so both models start the same way.
 - Still to do: C, E, G, H.
 
 ## Handoff issues

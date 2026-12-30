@@ -458,7 +458,7 @@ double Plant::area_leaf_above(double z, double height,
 }
 
 // [eqn  9] Probability density of leaf area at height `z`
-double Plant::q(double z, double height) const {
+double Plant::q_leaf(double z, double height) const {
 	if (z == 0 || z > height) return 0;
 	else{
 		//const double tmp = pow(z / height, par.eta);

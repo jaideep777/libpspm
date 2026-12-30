@@ -236,6 +236,7 @@ void Solver::initialize(double t0){
 	// 	Species_Base* s = species_vec[k];
 	// 	initializeSpecies(s);
 	// }
+	initialized = true;
 	current_time = t0;
 	t_next_cohort_insertion = t0 + control.cohort_insertion_dt;
 	// The initial state gives the categories at t0, so the first transition covers the time since t0, i.e. the delay
@@ -826,6 +827,7 @@ vector<double> Solver::u0_out(double t){
 // v3: add t_next_cohort_insertion
 // v4: add discrete transition schedule (t_next_discrete_transition, t_last_discrete_transition, i_next_discrete_transition)
 void Solver::save(std::ostream &fout){
+	if (!initialized) throw std::runtime_error("Solver::initialize(t0) must be called before save()"); // there is no valid schedule to save yet
 	fout << "Solver::v4\n";
 	int m = static_cast<int>(method);
 	fout << std::make_tuple(
@@ -880,6 +882,7 @@ void Solver::restore(std::istream &fin, vector<Species_Base*> spp_proto){
 	copyCohortsToState(); // this will overwrite species state (except system vars), but I guess this is better for sake of consistency
 	
 	odeStepper.restore(fin);
+	initialized = true; // keep the restored schedule
 }
 
 

@@ -25,6 +25,7 @@ int main(){
 	S.control.cohort_insertion_dt = 0.05;
 	S.setEnvironment(&E);
 	S.addSpecies({25}, {0}, {1}, {false}, &spp, 4, -1);
+	S.initialize();
 
 	S.print();
 	

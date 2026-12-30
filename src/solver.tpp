@@ -13,6 +13,8 @@
 /// This is achieved by the afterStep function
 template<typename AfterStepFunc>
 void Solver::step_to(double tstop, AfterStepFunc &afterStep_user){
+	if (!initialized) throw std::runtime_error("Solver::initialize(t0) must be called before step_to(), after adding species");
+
 	// do nothing if tstop is <= current_time
 	// std::cout << "step to: current time: " << current_time << "\tt_stop: " << tstop << std::endl;
 	bool step_debug = true;

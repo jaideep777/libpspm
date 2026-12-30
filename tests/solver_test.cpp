@@ -117,6 +117,7 @@ int main(){
 	sol_ebt.setEnvironment(&E);
 	sol_ebt.addSpecies(vector<int>{5, 3}, vector<double>{1, 0.5}, vector<double>{11,6.5}, {false, false}, (Species_Base*)&Si, 0, -1);
 	sol_ebt.addSpecies(vector<int>{10}, vector<double>{0}, vector<double>{20}, {false}, (Species_Base*)&Sp, 1, -1);
+	sol_ebt.initialize();
 	sol_ebt.addSystemVariables({-50, -60, -70});
 	sol_ebt.print();
 

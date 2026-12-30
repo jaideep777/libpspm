@@ -22,7 +22,7 @@ double Plant::assimilation(const Environment& environment,
 //  } else {
     auto f = [&height, &environment, this] (double z) -> double {
       // return compute_assimilation_h(x, height, environment);
-	  return assimilation_leaf(environment.canopy_openness(z)) * q(z, height); // JAI: This was assimilation_h
+	  return assimilation_leaf(environment.canopy_openness(z)) * q_leaf(z, height); // JAI: This was assimilation_h
 	};
 //  }
 
@@ -62,7 +62,7 @@ double Plant::assimilation(const Environment& environment,
 
 //double Plant::compute_assimilation_h(double z, double height,
 //                                     const Environment& environment) const {
-//  return assimilation_leaf(environment.canopy_openness(z)) * q(z, height);
+//  return assimilation_leaf(environment.canopy_openness(z)) * q_leaf(z, height);
 //}
 
 //double Plant::compute_assimilation_p(double p, double height,

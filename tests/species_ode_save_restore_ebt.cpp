@@ -25,6 +25,7 @@ int main(){
 	//S.control.ode_rk4_stepsize = 0.01;
 	S.setEnvironment(&E);
 	S.addSpecies({25}, {0}, {1}, {false}, &spp, 4, -1);
+	S.initialize();
 	S.print();
 	S.species_vec[0]->set_bfin_is_u0in(true);
 	S.print();
