@@ -1,9 +1,10 @@
 ## Compare the C++ cod model with the discrete R model (v8-fixed) at different harvest proportions h.
-## Run from the repository root, after building the library and tests/iebt_fish_model.test
+## Run from the repository root, after building the C++ demo:
+##   make libpspm && cd demo/cod_model && make
 
 library(tidyverse)
 
-IC_AGE1_ONLY = FALSE   # must match _IC_AGE1_ONLY_ in tests/iebt_fish_model.cpp
+IC_AGE1_ONLY = FALSE   # must match _IC_AGE1_ONLY_ in iebt_fish_model.cpp
 
 source("demo/cod_model/parameters.cod.R")
 source("demo/cod_model/simulator.8_matprocess_fixed.R")
@@ -12,15 +13,17 @@ h_vec = round(seq(0, 0.95, by=0.05), 2)
 
 ## ---- C++ ----
 # The model is run from here, so that its output always corresponds to h_vec and to the current executable
-exe = "tests/iebt_fish_model.test"
-src = c("tests/iebt_fish_model.cpp", "tests/cod_model.h", "lib/libpspm.a")
+exe = "demo/cod_model/iebt_fish_model.exec"
+src = c("demo/cod_model/iebt_fish_model.cpp", "demo/cod_model/cod_model.h", "lib/libpspm.a")
 if (!file.exists(exe)) stop(exe, " not found. Build it first.")
 if (any(file.mtime(src) > file.mtime(exe), na.rm=T)) stop(exe, " is older than its sources. Rebuild it first.")
 
-status = system2(paste0("./", exe), args = as.character(h_vec), stdout = FALSE)
+wd = setwd(dirname(exe))  # the executable writes its output to the current directory
+status = system2(paste0("./", basename(exe)), args = as.character(h_vec), stdout = FALSE)
+setwd(wd)
 if (status != 0) stop(exe, " failed")
 
-df_cpp = read.delim("iebt_fishmodel_harvest.txt")
+df_cpp = read.delim("demo/cod_model/iebt_fishmodel_harvest.txt")
 
 ## ---- R ----
 # Time alignment, as in analysis_codmodel.R: C++ time t <-> row t of res$summaries (SSB, TSB and R at the end of

@@ -142,10 +142,12 @@ demos: $(TARGET)
 	cd demo/RED_model && $(MAKE) FILE=cm_equil.cpp && ./cm_equil.exec
 	cd demo/RED_model && $(MAKE) FILE=icm_equil.cpp && ./icm_equil.exec
 	cd demo/RED_model && $(MAKE) FILE=abm_equil.cpp && ./abm_equil.exec
+	cd demo/cod_model && $(MAKE) FILE=iebt_fish_model.cpp && ./iebt_fish_model.exec
 
 democlean:
 	rm -f demo/Daphnia_model/*.o demo/Daphnia_model/*.exec
 	rm -f demo/RED_model/*.o     demo/RED_model/*.exec
+	rm -f demo/cod_model/*.o     demo/cod_model/*.exec
 	rm -f demo/Plant_model/*.o   demo/Plant_model/*.exec
 	rm -f demo/Plant_model/src/*.o	
 

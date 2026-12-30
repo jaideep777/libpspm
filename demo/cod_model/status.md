@@ -4,8 +4,13 @@ Updated 2026-12-30 on `feature/discrete_state`: `54eb107` (which has the fixes f
 plus uncommitted fishing and catch (issue 4).
 Baseline: `HANDOFF_cod_continuous_model.md`. "Issue n" below is its numbering.
 
-The live model is `tests/cod_model.h`, driven by `tests/iebt_fish_model.cpp` (solver IEBT, dt = 1/12).
-There is no `cod_model.h` in `demo/cod_model/`.
+The model is `cod_model.h`, driven by `iebt_fish_model.cpp` (solver IEBT, dt = 1/12). Both were moved here from `tests/`,
+with the two `analysis_codmodel*.R` scripts, and are now built as a demo, so `make check` no longer runs them:
+
+    make libpspm                                          # from the repository root
+    cd demo/cod_model && make && ./iebt_fish_model.exec   # writes its output here
+
+`make demos` also runs it. Run the R scripts from the repository root.
 
 ## Summary
 
@@ -38,9 +43,9 @@ There is no `cod_model.h` in `demo/cod_model/`.
 - Cumulative catch is a system variable (`S.addSystemVariables({0})`, rate set in `SeaEnv::computeEnv`). Yield of a
   year is the difference between two integer times, and equals `summaries$Y`.
 - Theory: `cod_model_math.tex`, section "Fishing in the libpspm implementation".
-- `iebt_fish_model.test h1 h2 ...` runs 250 years for each h and writes only `iebt_fishmodel_harvest.txt`.
+- `iebt_fish_model.exec h1 h2 ...` runs 250 years for each h and writes only `iebt_fishmodel_harvest.txt`.
   Without arguments it runs h = 0 as before, and its output is unchanged.
-- `tests/analysis/analysis_codmodel_harvest.R` runs that program and the R model, prints the errors and plots the
+- `analysis_codmodel_harvest.R` runs that program and the R model, prints the errors and plots the
   results against h. Run it from the repository root.
 
 ### Issue 7: what changed
@@ -60,7 +65,7 @@ There is no `cod_model.h` in `demo/cod_model/`.
 | D | `save`/`restore` omitted the transition schedule | **Fixed** | The next and last transition times and the index are saved. Save format is now `Solver::v4`; v3 files cannot be read. Control settings are still not saved, so set them again before restoring. |
 | E | `check_equivalence.R` does not run | Open | `simulator.8_matprocess_fixed.R` needs `IC_AGE1_ONLY`, which the script never sets. `deSolve` and `here` are not installed here. |
 | F | Driver output | **Fixed** | See below. Y is written in the harvest runs only. |
-| G | The cod test cannot fail | Open | The pass/fail check in `iebt_fish_model.cpp` is commented out. |
+| G | The cod demo has no pass/fail check | Open | The pass/fail check in `iebt_fish_model.cpp` is commented out. |
 | H | `step_debug = true` in `solver.tpp` | Open | Debug printing left on for all solvers. |
 | I | `restore` did not restore the category, so all fish came back immature | **Fixed** | `Cohort::restore` now calls its own `set_category`, which sets `q`. A cod run saved at t = 20 or 20.5 and restored gives the same SSB as the uninterrupted run at t = 21, 22 and 40. |
 

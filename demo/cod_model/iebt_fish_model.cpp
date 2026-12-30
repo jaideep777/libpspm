@@ -55,7 +55,7 @@ void numbersByAge(Species_Base * fish, vector<double> &U_tot, vector<double> &U_
 }
 
 // Run the model for each harvest proportion h, and write yearly population totals to iebt_fishmodel_harvest.txt 
-// This is compared with the R model in tests/analysis/analysis_codmodel_harvest.R
+// This is compared with the R model in analysis_codmodel_harvest.R
 void runHarvest(const vector<double> &h_vec, int years){
 	ofstream fout("iebt_fishmodel_harvest.txt");
 	fout << setprecision(15);
@@ -86,8 +86,8 @@ void runHarvest(const vector<double> &h_vec, int years){
 
 
 // Usage:
-//   iebt_fish_model.test              Run without fishing for 100 years, with detailed output
-//   iebt_fish_model.test h1 [h2 ...]  Run for 250 years with each of the given harvest proportions, 0 <= h < 1. Writes only iebt_fishmodel_harvest.txt
+//   iebt_fish_model.exec              Run without fishing for 100 years, with detailed output
+//   iebt_fish_model.exec h1 [h2 ...]  Run for 250 years with each of the given harvest proportions, 0 <= h < 1. Writes only iebt_fishmodel_harvest.txt
 int main(int argc, char ** argv){
 
 	if (argc > 1){

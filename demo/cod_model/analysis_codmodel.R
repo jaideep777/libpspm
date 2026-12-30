@@ -1,5 +1,8 @@
 library(tidyverse)
 
+## Run from the repository root, after running the C++ demo:
+##   make libpspm && cd demo/cod_model && make && ./iebt_fish_model.exec
+
 IC_AGE1_ONLY = FALSE
 
 source("demo/cod_model/parameters.cod.R")
@@ -8,10 +11,10 @@ source("demo/cod_model/simulator.8_matprocess_fixed.R")
 
 res = simulate(0,45,display=T)
 
-df <- read.delim("iebt_fishmodel_communityprops.txt", header=F)
+df <- read.delim("demo/cod_model/iebt_fishmodel_communityprops.txt", header=F)
 
 ## Time/age alignment between the C++ output (df) and the R model (res)
-## (see also the comments in tests/iebt_fish_model.cpp)
+## (see also the comments in iebt_fish_model.cpp)
 ## - C++ integer time t = start of R year t+1, after that year's maturation step.
 ##   So C++ time t <-> R row t+1 of res$N and res$MAT (row 1 = initial condition = t = 0).
 ## - res$summaries row y holds end-of-year values: TSB_e/SSB_e are computed from N[y+1,] and MAT[y+1,].
